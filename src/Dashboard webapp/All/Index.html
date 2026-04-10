@@ -1,0 +1,2846 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arko · Ecom Intelligence</title>
+<link rel="icon" type="image/png" href="https://drive.google.com/uc?export=view&id=1YhlA3Gc0hOBt7jAtKWbtbbf_NaD371Mm">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- Thêm vào <head>, sau dòng Google Fonts -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+
+<!-- Gọi CSS -->
+  <?!= include('CSS'); ?>
+</head>
+<body>
+
+<div id="loader">
+  <div class="ld-logo">💊</div>
+  <div class="ld-title">Arko Ecom Intelligence</div>
+  <div class="ld-sub" id="ldrSub">Đang kết nối dữ liệu…</div>
+  <div class="ld-bar"><div class="ld-fill"></div></div>
+</div>
+<div id="toast"></div>
+
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-icon">💊</div>
+      <div><div class="brand-name">Arkopharma</div><div class="brand-sub">ECOM INTELLIGENCE</div></div>
+    </div>
+    <nav class="nav">
+      <div class="nav-lbl">Phân tích</div>
+      <div class="nav-item on"  data-pane="overview"><span class="nav-icon">📊</span>Tổng quan</div>
+      <div class="nav-item"     data-pane="trend"><span class="nav-icon">📈</span>Xu hướng</div>
+      <div class="nav-item"     data-pane="products"><span class="nav-icon">🛍️</span>Sản phẩm</div>
+      <div class="nav-item"     data-pane="orders"><span class="nav-icon">📦</span>Đơn hàng</div>
+      <div class="nav-item"     data-pane="geo"><span class="nav-icon">🗺️</span>Địa lý</div>
+      <div class="nav-item"     data-pane="ads"><span class="nav-icon">📣</span>Quảng cáo</div>
+      <div class="nav-item"     data-pane="kpi-actual"><span class="nav-icon">🎯</span>KPI vs Actual</div>
+      <div class="nav-lbl">Khác</div>
+      <div class="nav-item"     data-pane="insights"><span class="nav-icon">🔮</span>Insights <span class="nav-badge" id="insightBadge">0</span></div>
+      <div class="nav-item"     data-pane="facebook"><span class="nav-icon"></span>Facebook</div>
+      <div class="nav-item"     data-pane="tiktok"><span class="nav-icon">🎵</span>TikTok</div>
+      <div class="nav-item"     data-pane="live"><span class="nav-icon">🔴</span>LivePulse - Tiktok livestream</div>
+      <div class="nav-item"     data-pane="fbads"><span class="nav-icon">📣</span>Facebook Ads</div>
+      <div class="nav-item"     data-pane="gmvmax"><span class="nav-icon">🛒</span>TikTok GMV Max</div>
+      <div class="nav-item"     data-pane="shopeeads"><span class="nav-icon"></span>Shopee Ads</div>
+    </nav>
+    <div class="sidebar-ft">
+      <div class="sync-pill">
+        <div class="sync-dot" id="syncDot"></div>
+        <div class="sync-txt">
+          <strong id="syncTxt">Chưa đồng bộ</strong>
+          <span id="syncSub">—</span>
+          <span id="autoReloadCountdown" style="font-size:10px;color:var(--t3);margin-top:2px;display:block"></span>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main" style="position:relative">
+    <div id="contentOverlay"><div class="ch-loading-spinner"></div></div>
+    <div class="topbar">
+      <div class="breadcrumb">
+        <span>Arko</span><span class="sep">›</span>
+        <span class="cur" id="pageTitle">Tổng quan</span>
+      </div>
+      <div class="topbar-r">
+        <div class="meta-pills" id="metaPills"></div>
+        <button class="theme-toggle" id="themeBtn" onclick="toggleTheme()"></button>
+        <button class="btn-outline" onclick="exportCurrentView()"><span>⬇</span> Xuất CSV</button>
+        <button class="btn-outline" onclick="doRefresh(true)" id="refreshBtn">
+          <svg id="refIco" class="spin-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          Làm mới
+        </button>
+      </div>
+    </div>
+
+    <div class="fstrip">
+      <span class="flbl">Kênh</span>
+      <div class="bgrp" id="chGrp">
+        <button class="fbtn on" data-ch="all">🛒 Tất cả</button>
+        <button class="fbtn" data-ch="tiktokshop"><img class="ch-logo" src="https://www.tiktok.com/favicon.ico" onerror="this.style.display='none'" alt=""> TikTok</button>
+        <button class="fbtn" data-ch="shopee"><img class="ch-logo" src="https://shopee.vn/favicon.ico" onerror="this.style.display='none'" alt=""> Shopee</button>
+      </div>
+      <div class="fdiv"></div>
+      <span class="flbl">Kỳ</span>
+      <div class="bgrp" id="pdGrp">
+        <button class="fbtn" data-pd="7">7N</button>
+        <button class="fbtn on" data-pd="30">30N</button>
+        <button class="fbtn" data-pd="90">90N</button>
+        <button class="fbtn" data-pd="month">Tháng</button>
+        <button class="fbtn" data-pd="year">Năm</button>
+        <button class="fbtn" data-pd="all">Tất cả</button>
+      </div>
+      <div class="fdiv"></div>
+      <input type="date" id="dtF">
+      <span style="color:var(--t3);font-size:11px;flex-shrink:0">→</span>
+      <input type="date" id="dtT">
+      <button class="btn-apply" onclick="applyDate()">Áp dụng</button>
+    </div>
+
+    <div class="content" id="mainContent">
+
+      <!-- ══ OVERVIEW ══ -->
+      <div class="pane on" id="pane-overview">
+        <div class="sec-hdr"><span class="sec-title">📌 Insights tự động</span><div class="sec-line"></div><span class="sec-action" onclick="switchPane('insights')">Xem tất cả →</span></div>
+        <div class="insights-grid" id="insightsGrid"></div>
+
+        <div class="sec-hdr"><span class="sec-title">KPI chính</span><div class="sec-line"></div><span id="cmpPeriodLbl" class="cc-tag"></span></div>
+        <div class="kpi-grid" id="kpiGrid"></div>
+
+        <!-- So sánh kênh bán hàng (TikTok | Shopee) với tăng trưởng và AOV -->
+        <div class="sec-hdr"><span class="sec-title">So sánh kênh bán hàng</span><div class="sec-line"></div><span class="cc-tag" id="chCmpPeriodTag"></span></div>
+        <div class="ch-row" id="chRow"></div>
+
+        <!-- 2 cột: Donut GMV/NMV · Donut Tỷ trọng Ads -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;align-items:stretch">
+          <div class="cc" style="display:flex;flex-direction:column">
+            <div class="cc-head">
+              <span class="cc-title">🥧 Tỷ trọng theo kênh</span>
+              <div style="display:flex;gap:4px;background:var(--s2);border:1px solid var(--b1);border-radius:8px;padding:2px">
+                <button id="btnShareGmv" onclick="switchShareChart('gmv')"
+                  style="padding:3px 12px;border-radius:6px;border:none;font-size:10.5px;font-family:var(--font);font-weight:700;cursor:pointer;transition:all .15s;background:var(--blue);color:#fff">
+                  GMV
+                </button>
+                <button id="btnShareNmv" onclick="switchShareChart('nmv')"
+                  style="padding:3px 12px;border-radius:6px;border:none;font-size:10.5px;font-family:var(--font);font-weight:700;cursor:pointer;transition:all .15s;background:transparent;color:var(--t2)">
+                  NMV
+                </button>
+              </div>
+            </div>
+            <div class="cw h220" style="height:300px;"><canvas id="cGmvShare"></canvas></div>
+          </div>
+
+          <div class="cc" style="display:flex;flex-direction:column">
+            <div class="cc-head">
+              <span class="cc-title">🥧 Tỷ trọng Ads Spend</span>
+              <div class="cc-meta">
+                <span class="cc-tag">% chi phí quảng cáo</span>
+                <span class="cc-export" onclick="exportChart('cChShareAds','channel-share-ads')">↓ PNG</span>
+              </div>
+            </div>
+            <div class="cw h220" style="height:300px;"><canvas id="cChShareAds"></canvas></div>
+          </div>
+        </div>
+
+        <div class="sec-hdr"><span class="sec-title">Biểu đồ tổng quan</span><div class="sec-line"></div><span class="cc-tag" id="trendTag"></span></div>
+        <!-- NMV · Ads Spend · ROAS with time granularity toggle — full width -->
+        <div style="display:grid;grid-template-columns:1fr;gap:10px;margin-bottom:12px">
+          <div class="cc">
+            <div class="cc-head">
+              <span class="cc-title">NMV · Ads Spend · ROAS</span>
+              <div class="cc-meta">
+                <div class="time-toggle" id="nmvTimeToggle">
+                  <button class="time-btn on" data-gran="day" onclick="switchNmvGranularity('day',this)">Ngày</button>
+                  <button class="time-btn" data-gran="month" onclick="switchNmvGranularity('month',this)">Tháng</button>
+                  <button class="time-btn" data-gran="year" onclick="switchNmvGranularity('year',this)">Năm</button>
+                </div>
+                <span class="cc-export" onclick="exportChart('cGMV','nmv-ads-roas')">↓ PNG</span>
+              </div>
+            </div>
+            <div class="cw h300"><canvas id="cGMV"></canvas></div>
+          </div>
+        </div>
+
+        <!-- NMV Stacked Bar — TikTok vs Shopee -->
+        <div style="display:grid;grid-template-columns:1fr;gap:10px;margin-bottom:12px">
+          <div class="cc">
+            <div class="cc-head">
+              <span class="cc-title">Doanh thu NMV</span>
+              <div class="cc-meta">
+                <span class="cc-tag">TikTok vs Shopee</span>
+                <span class="cc-export" onclick="exportChart('cOvNMVStacked','nmv-stacked-overview')">↓ PNG</span>
+              </div>
+            </div>
+            <div class="cw h260"><canvas id="cOvNMVStacked"></canvas></div>
+          </div>
+        </div>
+
+        <!-- ══ TOP PRODUCTS & PROVINCES — OVERVIEW ══ -->
+        <div class="sec-hdr" style="margin-top:6px">
+          <span class="sec-title">🏆 Top 10 — Tổng quan nhanh</span>
+          <div class="sec-line"></div>
+        </div>
+
+        <!-- ── Top theo tên sản phẩm ── -->
+        <div class="sec-hdr" style="margin-top:2px">
+          <span class="sec-title" style="font-size:9px">🏷️ Theo tên sản phẩm</span>
+          <div class="sec-line"></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
+          <div class="cc">
+            <div class="cc-head">
+              <span class="cc-title">Top 10 — Doanh thu (NMV)</span>
+              <span class="cc-export" onclick="exportTbl('ovTopNameRevTb','top-name-revenue')">↓ CSV</span>
+            </div>
+            <div class="tbl-wrap" style="max-height:300px">
+              <table><thead><tr>
+                <th style="width:28px">#</th>
+                <th>Tên sản phẩm</th>
+                <th class="tr">NMV</th>
+                <th style="min-width:80px">Tỷ trọng</th>
+              </tr></thead><tbody id="ovTopNameRevTb"></tbody></table>
+            </div>
+          </div>
+          <div class="cc">
+            <div class="cc-head">
+              <span class="cc-title">Top 10 — Số lượng bán</span>
+              <span class="cc-export" onclick="exportTbl('ovTopNameQtyTb','top-name-quantity')">↓ CSV</span>
+            </div>
+            <div class="tbl-wrap" style="max-height:300px">
+              <table><thead><tr>
+                <th style="width:28px">#</th>
+                <th>Tên sản phẩm</th>
+                <th class="tr">SL bán</th>
+                <th style="min-width:80px">Tỷ trọng</th>
+              </tr></thead><tbody id="ovTopNameQtyTb"></tbody></table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── Top theo SKU ── -->
+        <div class="sec-hdr" style="margin-top:2px">
+          <span class="sec-title" style="font-size:9px">📦 Theo SKU</span>
+          <div class="sec-line"></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
+          <div class="cc">
+            <div class="cc-head">
+              <span class="cc-title">Top 10 — Doanh thu (NMV)</span>
+              <span class="cc-export" onclick="exportTbl('ovTopSkuRevTb','top-sku-revenue')">↓ CSV</span>
+            </div>
+            <div class="tbl-wrap" style="max-height:300px">
+              <table><thead><tr>
+                <th style="width:28px">#</th>
+                <th>SKU</th>
+                <th>Tên SP</th>
+                <th>Kênh</th>
+                <th class="tr">NMV</th>
+                <th style="min-width:80px">Tỷ trọng</th>
+              </tr></thead><tbody id="ovTopSkuRevTb"></tbody></table>
+            </div>
+          </div>
+          <div class="cc">
+            <div class="cc-head">
+              <span class="cc-title">Top 10 — Số lượng bán</span>
+              <span class="cc-export" onclick="exportTbl('ovTopSkuQtyTb','top-sku-quantity')">↓ CSV</span>
+            </div>
+            <div class="tbl-wrap" style="max-height:300px">
+              <table><thead><tr>
+                <th style="width:28px">#</th>
+                <th>SKU</th>
+                <th>Tên SP</th>
+                <th>Kênh</th>
+                <th class="tr">SL bán</th>
+                <th style="min-width:80px">Tỷ trọng</th>
+              </tr></thead><tbody id="ovTopSkuQtyTb"></tbody></table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── Top tỉnh thành ── -->
+        <div class="sec-hdr" style="margin-top:2px">
+          <span class="sec-title" style="font-size:9px">🗺️ Theo tỉnh/TP</span>
+          <div class="sec-line"></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">
+          <div class="cc">
+            <div class="cc-head">
+              <span class="cc-title">Top 10 — Doanh thu (NMV)</span>
+              <span class="cc-export" onclick="exportTbl('ovTopProvRevTb','top-prov-revenue')">↓ CSV</span>
+            </div>
+            <div class="tbl-wrap" style="max-height:300px">
+              <table><thead><tr>
+                <th style="width:28px">#</th>
+                <th>Tỉnh/TP</th>
+                <th>Loại</th>
+                <th class="tr">NMV</th>
+                <th class="tr">HT%</th>
+                <th style="min-width:80px">Tỷ trọng</th>
+              </tr></thead><tbody id="ovTopProvRevTb"></tbody></table>
+            </div>
+          </div>
+          <div class="cc">
+            <div class="cc-head">
+              <span class="cc-title">Top 10 — Số đơn hàng</span>
+              <span class="cc-export" onclick="exportTbl('ovTopProvOrdTb','top-prov-orders')">↓ CSV</span>
+            </div>
+            <div class="tbl-wrap" style="max-height:300px">
+              <table><thead><tr>
+                <th style="width:28px">#</th>
+                <th>Tỉnh/TP</th>
+                <th>Loại</th>
+                <th class="tr">Số đơn</th>
+                <th class="tr">HT%</th>
+                <th style="min-width:80px">Tỷ trọng</th>
+              </tr></thead><tbody id="ovTopProvOrdTb"></tbody></table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── Revenue Matrix ── -->
+        <div class="sec-hdr" style="margin-top:6px">
+          <span class="sec-title">📅 Doanh thu theo sản phẩm × tháng</span>
+          <div class="sec-line"></div>
+          <span class="cc-tag" id="matrixTag">NMV ước tính</span>
+          <span class="cc-export" onclick="exportTbl('matrixTb','revenue-matrix')" style="margin-left:6px">↓ CSV</span>
+        </div>
+        <div class="cc" style="margin-bottom:14px">
+          <div class="tbl-wrap" style="max-height:420px;overflow:auto">
+            <table id="matrixTable" style="min-width:max-content">
+              <thead id="matrixHead"></thead>
+              <tbody id="matrixTb"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- ── Order Matrix ── -->
+        <div class="sec-hdr" style="margin-top:6px">
+          <span class="sec-title">📦 Số đơn hàng theo sản phẩm × tháng</span>
+          <div class="sec-line"></div>
+          <span class="cc-tag" id="orderMatrixTag">Đơn hàng</span>
+          <span class="cc-export" onclick="exportTbl('orderMatrixTb','order-matrix')" style="margin-left:6px">↓ CSV</span>
+        </div>
+        <div class="cc" style="margin-bottom:14px">
+          <div class="tbl-wrap" style="max-height:420px;overflow:auto">
+            <table id="orderMatrixTable" style="min-width:max-content">
+              <thead id="orderMatrixHead"></thead>
+              <tbody id="orderMatrixTb"></tbody>
+            </table>
+          </div>
+        </div>
+      </div><!-- /pane-overview -->
+
+      <!-- ══ TREND ══ -->
+      <div class="pane" id="pane-trend">
+        <div class="g2">
+          <div class="cc"><div class="cc-head"><span class="cc-title">GMV theo ngày</span><span class="cc-tag">vs kỳ trước</span></div><div class="cw h230"><canvas id="cTGMV"></canvas></div></div>
+          <div class="cc"><div class="cc-head"><span class="cc-title">NMV theo ngày</span><span class="cc-tag">Net Revenue</span></div><div class="cw h230"><canvas id="cTNMV"></canvas></div></div>
+        </div>
+        <div class="g2">
+          <div class="cc"><div class="cc-head"><span class="cc-title">ROAS theo ngày</span><span class="cc-tag">= NMV / Ads Spend</span></div><div class="cw h200"><canvas id="cTROAS"></canvas></div></div>
+          <div class="cc"><div class="cc-head"><span class="cc-title">Ads Spend theo ngày</span></div><div class="cw h200"><canvas id="cTExp"></canvas></div></div>
+        </div>
+        <div class="g2 mb12">
+          <div class="cc"><div class="cc-head"><span class="cc-title">Đơn hàng & Khách hàng</span></div><div class="cw h200"><canvas id="cTOrd"></canvas></div></div>
+          <div class="cc"><div class="cc-head"><span class="cc-title">GMV tích lũy</span><span class="cc-tag">Cumulative</span></div><div class="cw h200"><canvas id="cCumul"></canvas></div></div>
+        </div>
+      </div>
+
+      <!-- ══ PRODUCTS ══ -->
+      <div class="pane" id="pane-products">
+        <div class="sec-hdr"><span class="sec-title">Phân tích sản phẩm</span><div class="sec-line"></div></div>
+        <div class="tab-bar" style="width:fit-content">
+          <button class="tab-btn on" onclick="switchProdTab('sku',this)">📦 Theo SKU</button>
+          <button class="tab-btn" onclick="switchProdTab('name',this)">🏷️ Theo tên sản phẩm</button>
+        </div>
+        <div id="prodTabSku">
+          <div class="g21">
+            <div class="cc"><div class="cc-head"><span class="cc-title">Top 10 SKU — GMV</span><div class="cc-meta"><span class="cc-tag">Cao nhất</span><span class="cc-export" onclick="exportChart('cProd','sku-gmv')">↓ PNG</span></div></div><div class="cw h290"><canvas id="cProd"></canvas></div></div>
+            <div class="cc"><div class="cc-head"><span class="cc-title">ROAS theo SKU</span><span class="cc-tag">NMV/Spend</span></div><div class="cw h290"><canvas id="cProdR"></canvas></div></div>
+          </div>
+          <div class="cc mb12">
+            <div class="cc-head"><span class="cc-title">GMV TikTok vs Shopee theo SKU</span><span class="cc-tag">So sánh kênh</span></div>
+            <div class="cw h230"><canvas id="cSkuCh"></canvas></div>
+          </div>
+          <div class="cc">
+            <div class="cc-head"><span class="cc-title">Bảng chi tiết theo SKU</span><div class="cc-meta"><span class="cc-export" onclick="exportTbl('prodTb','products-sku')">↓ CSV</span></div></div>
+            <div class="tbl-toolbar"><input class="tbl-search" placeholder="🔍  Tìm SKU hoặc tên sản phẩm…" oninput="filterTable('prodTb',this.value)"></div>
+            <div class="tbl-wrap">
+              <table id="prodTable"><thead><tr>
+                <th onclick="sortTable('prodTable',0)">#</th>
+                <th onclick="sortTable('prodTable',1)">SKU</th>
+                <th onclick="sortTable('prodTable',2)">Tên sản phẩm</th>
+                <th>Kênh</th>
+                <th class="tr" onclick="sortTable('prodTable',4)">GMV ↕</th>
+                <th class="tr" onclick="sortTable('prodTable',5)">Ads Spend</th>
+                <th class="tr" onclick="sortTable('prodTable',6)">ROAS ↕</th>
+                <th class="tr" onclick="sortTable('prodTable',7)">Hủy %</th>
+                <th style="min-width:80px">Tỷ trọng</th>
+              </tr></thead><tbody id="prodTb"></tbody></table>
+            </div>
+          </div>
+        </div>
+        <div id="prodTabName" style="display:none">
+          <div class="g21">
+            <div class="cc"><div class="cc-head"><span class="cc-title">Top 10 sản phẩm — GMV</span><div class="cc-meta"><span class="cc-tag">Gộp theo tên</span><span class="cc-export" onclick="exportChart('cProdName','product-name-gmv')">↓ PNG</span></div></div><div class="cw h320"><canvas id="cProdName"></canvas></div></div>
+            <div class="cc"><div class="cc-head"><span class="cc-title">ROAS theo tên sản phẩm</span><span class="cc-tag">NMV/Spend</span></div><div class="cw h320"><canvas id="cProdNameR"></canvas></div></div>
+          </div>
+          <div class="cc">
+            <div class="cc-head"><span class="cc-title">Bảng chi tiết theo tên sản phẩm</span><div class="cc-meta"><span class="cc-export" onclick="exportTbl('prodNameTb','products-by-name')">↓ CSV</span></div></div>
+            <div class="tbl-toolbar"><input class="tbl-search" placeholder="🔍  Tìm tên sản phẩm…" oninput="filterTable('prodNameTb',this.value)"></div>
+            <div class="tbl-wrap">
+              <table id="prodNameTable"><thead><tr>
+                <th onclick="sortTable('prodNameTable',0)">#</th>
+                <th onclick="sortTable('prodNameTable',1)">Tên sản phẩm</th>
+                <th class="tr" onclick="sortTable('prodNameTable',2)">Số SKU</th>
+                <th class="tr" onclick="sortTable('prodNameTable',3)">GMV ↕</th>
+                <th class="tr" onclick="sortTable('prodNameTable',4)">Ads Spend</th>
+                <th class="tr" onclick="sortTable('prodNameTable',5)">ROAS ↕</th>
+                <th class="tr" onclick="sortTable('prodNameTable',6)">Hủy %</th>
+                <th style="min-width:80px">Tỷ trọng</th>
+              </tr></thead><tbody id="prodNameTb"></tbody></table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══ ORDERS ══ -->
+      <div class="pane" id="pane-orders">
+        <div class="g3">
+          <div class="cc"><div class="cc-head"><span class="cc-title">Khung giờ đặt hàng</span></div><div class="cw h200"><canvas id="cHours"></canvas></div></div>
+          <div class="cc"><div class="cc-head"><span class="cc-title">Thứ trong tuần</span></div><div class="cw h200"><canvas id="cDays"></canvas></div></div>
+          <div class="cc"><div class="cc-head"><span class="cc-title">KH mới vs KH cũ</span></div><div class="cw h200" id="cCustWrap"><canvas id="cCust"></canvas></div></div>
+        </div>
+        <div class="g2">
+          <div class="cc"><div class="cc-head"><span class="cc-title">GMV theo thứ trong tuần</span></div><div class="cw h200"><canvas id="cDayGMV"></canvas></div></div>
+          <div class="cc"><div class="cc-head"><span class="cc-title">Phương thức thanh toán</span></div><div class="cw h200" id="cPayWrap"><canvas id="cPay"></canvas></div></div>
+        </div>
+        <div class="g2 mb12">
+          <div class="cc"><div class="cc-head"><span class="cc-title">Cohort KH mới vs cũ / Tháng</span><span class="cc-tag">Retention</span></div><div class="cw h230"><canvas id="cCohort"></canvas></div></div>
+          <div class="cc"><div class="cc-head"><span class="cc-title">Tăng trưởng khách hàng cùng kỳ</span><span class="cc-tag">YoY / MoM</span></div><div class="cw h230"><canvas id="cCustGrowth2"></canvas></div></div>
+        </div>
+        <div class="cc">
+          <div class="cc-head"><span class="cc-title">Đơn hàng gần nhất</span><div class="cc-meta"><span class="cc-tag">COMPLETED</span><span class="cc-export" onclick="exportTbl('ordTb','orders')">↓ CSV</span></div></div>
+          <div class="tbl-toolbar"><input class="tbl-search" placeholder="🔍  Tìm Order ID, SKU, tỉnh thành…" oninput="filterTable('ordTb',this.value)"></div>
+          <div class="tbl-wrap">
+            <table id="ordTable"><thead><tr>
+              <th>Order ID</th><th onclick="sortTable('ordTable',1)">Ngày ↕</th>
+              <th>SKU</th><th>Sản phẩm</th><th>Kênh</th>
+              <th>Loại KH</th><th>Tỉnh/TP</th><th>TT</th>
+              <th class="tr" onclick="sortTable('ordTable',8)">GMV ↕</th>
+            </tr></thead><tbody id="ordTb"></tbody></table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══ GEO ══ -->
+      <div class="pane" id="pane-geo">
+        <div class="sec-hdr"><span class="sec-title">🏙️ Thành phố lớn</span><div class="sec-line"></div><span class="cc-tag" id="cityCount"></span></div>
+        <div class="city-grid" id="cityGrid"></div>
+        <div class="sec-hdr"><span class="sec-title">📊 Biểu đồ top</span><div class="sec-line"></div></div>
+        <div class="g21 mb12">
+          <div class="cc">
+            <div class="cc-head">
+              <span class="cc-title">Top 15 tỉnh/TP — GMV</span>
+              <div class="cc-meta">
+                <div class="tab-bar" style="margin-bottom:0;padding:2px">
+                  <button class="tab-btn on" onclick="switchGeoChart('all',this)" style="padding:3px 10px;font-size:10.5px">Tất cả</button>
+                  <button class="tab-btn" onclick="switchGeoChart('city',this)" style="padding:3px 10px;font-size:10.5px">TP lớn</button>
+                  <button class="tab-btn" onclick="switchGeoChart('other',this)" style="padding:3px 10px;font-size:10.5px">Tỉnh</button>
+                </div>
+              </div>
+            </div>
+            <div class="cw h290"><canvas id="cProvBar"></canvas></div>
+          </div>
+          <div class="cc">
+            <div class="cc-head"><span class="cc-title">Tỷ trọng GMV theo vùng</span><span class="cc-tag">Thành phố vs Tỉnh</span></div>
+            <div class="cw h290" id="cGeoSplitWrap"><canvas id="cGeoSplit"></canvas></div>
+          </div>
+        </div>
+        <div class="cc mb12">
+          <div class="cc-head">
+            <span class="cc-title">Bảng tỉnh/TP chi tiết</span>
+            <div class="cc-meta">
+              <div class="tab-bar" style="margin-bottom:0;padding:2px">
+                <button class="tab-btn on" onclick="switchProvTable('all',this)" style="padding:3px 10px;font-size:10.5px">Tất cả</button>
+                <button class="tab-btn" onclick="switchProvTable('city',this)" style="padding:3px 10px;font-size:10.5px">TP lớn</button>
+                <button class="tab-btn" onclick="switchProvTable('other',this)" style="padding:3px 10px;font-size:10.5px">Tỉnh</button>
+              </div>
+              <span class="cc-export" onclick="exportProvince()">↓ CSV</span>
+            </div>
+          </div>
+          <div class="tbl-toolbar"><input class="tbl-search" placeholder="🔍  Tìm tỉnh/TP…" oninput="filterTable('provTb',this.value)"></div>
+          <div class="tbl-wrap">
+            <table id="provTable"><thead><tr>
+              <th>#</th>
+              <th onclick="sortTable('provTable',1)">Tỉnh/TP ↕</th>
+              <th>Loại</th>
+              <th class="tr" onclick="sortTable('provTable',3)">Đơn hàng ↕</th>
+              <th class="tr" onclick="sortTable('provTable',4)">Hoàn thành ↕</th>
+              <th class="tr" onclick="sortTable('provTable',5)">Tỷ lệ HT% ↕</th>
+              <th class="tr" onclick="sortTable('provTable',6)">GMV ↕</th>
+              <th style="min-width:100px">Tỷ trọng</th>
+            </tr></thead><tbody id="provTb"></tbody></table>
+          </div>
+          <div class="tbl-footer" id="provFooter"></div>
+        </div>
+      </div>
+
+      <!-- ══ ADS ══ -->
+      <div class="pane" id="pane-ads">
+        <div class="g3">
+          <div class="cc"><div class="cc-head"><span class="cc-title">Ads Spend / Tháng</span></div><div class="cw h230"><canvas id="cAExp"></canvas></div></div>
+          <div class="cc"><div class="cc-head"><span class="cc-title">ROAS / Tháng</span><span class="cc-tag">NMV/Spend</span></div><div class="cw h230"><canvas id="cARoas"></canvas></div></div>
+          <div class="cc"><div class="cc-head"><span class="cc-title">ACOS % / Tháng</span></div><div class="cw h230"><canvas id="cAAcos"></canvas></div></div>
+        </div>
+        <div class="g2">
+          <div class="cc"><div class="cc-head"><span class="cc-title">NMV vs Spend vs KPI</span><span class="cc-tag">Combo</span></div><div class="cw h230"><canvas id="cACombo"></canvas></div></div>
+          <div class="cc"><div class="cc-head"><span class="cc-title">ROAS Radar — 6 tháng</span></div><div class="cw h230"><canvas id="cARadar"></canvas></div></div>
+        </div>
+        <div class="cc mb12">
+          <div class="cc-head"><span class="cc-title">GMV vs NMV / Tháng</span><span class="cc-tag">Gross vs Net</span></div>
+          <div class="cw h200"><canvas id="cANMV"></canvas></div>
+        </div>
+      </div>
+
+      <!-- ══ KPI VS ACTUAL ══ -->
+      <div class="pane" id="pane-kpi-actual">
+        <div class="sec-hdr">
+          <span class="sec-title">🎯 KPI vs Actual — Shopee & TikTok</span>
+          <div class="sec-line"></div>
+          <div style="display:flex;gap:6px;align-items:center">
+            <button id="kpiChViewAll"  onclick="switchKpiView('all',this)"  style="padding:4px 12px;font-size:10.5px;border-radius:6px;border:1.5px solid var(--b1);background:var(--blue);color:#fff;cursor:pointer;font-family:var(--font);font-weight:700;transition:all .15s">Tổng</button>
+            <button id="kpiChViewTk"   onclick="switchKpiView('tiktokshop',this)" style="padding:4px 12px;font-size:10.5px;border-radius:6px;border:1.5px solid var(--b1);background:var(--card);color:var(--t2);cursor:pointer;font-family:var(--font);font-weight:600;transition:all .15s">TikTok</button>
+            <button id="kpiChViewSp"   onclick="switchKpiView('shopee',this)"    style="padding:4px 12px;font-size:10.5px;border-radius:6px;border:1.5px solid var(--b1);background:var(--card);color:var(--t2);cursor:pointer;font-family:var(--font);font-weight:600;transition:all .15s">Shopee</button>
+          </div>
+        </div>
+        <div id="kpiActualSummaryCards" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px"></div>
+        <div class="g2" style="margin-bottom:12px">
+          <div class="cc">
+            <div class="cc-head">
+              <span class="cc-title">📊 Doanh thu theo tháng</span>
+              <div class="cc-meta"><span class="cc-tag">KPI vs Actual</span><span class="cc-export" onclick="exportChart('cKpiActualBar','kpi-actual-monthly')">↓ PNG</span></div>
+            </div>
+            <div class="cw h290"><canvas id="cKpiActualBar"></canvas></div>
+          </div>
+          <div class="cc">
+            <div class="cc-head">
+              <span class="cc-title">🏆 Tỷ lệ đạt KPI theo tháng</span>
+              <div class="cc-meta"><span class="cc-tag">Achieve Rate %</span><span class="cc-export" onclick="exportChart('cKpiAchieve','kpi-achieve-rate')">↓ PNG</span></div>
+            </div>
+            <div class="cw h290"><canvas id="cKpiAchieve"></canvas></div>
+          </div>
+        </div>
+        <div class="g21" style="margin-bottom:12px">
+          <div class="cc">
+            <div class="cc-head">
+              <span class="cc-title">📈 Performance over time</span>
+              <div class="cc-meta"><span class="cc-tag">Actual +VAT · Tất cả kênh</span><span class="cc-export" onclick="exportChart('cKpiPerf','kpi-performance')">↓ PNG</span></div>
+            </div>
+            <div class="cw h260"><canvas id="cKpiPerf"></canvas></div>
+          </div>
+          <div class="cc">
+            <div class="cc-head">
+              <span class="cc-title">🥧 Tỷ trọng Actual by Channel</span>
+              <div class="cc-meta"><span class="cc-tag">Tháng gần nhất</span></div>
+            </div>
+            <div style="display:flex;flex-direction:column;height:260px">
+              <div class="cw" style="flex:1"><canvas id="cKpiShare"></canvas></div>
+              <div id="kpiShareLegend" style="display:flex;justify-content:center;gap:18px;padding:8px 0 4px;font-size:11px;font-weight:600;color:var(--t2)"></div>
+            </div>
+          </div>
+        </div>
+        <div class="cc">
+          <div class="cc-head">
+            <span class="cc-title">📋 Bảng chi tiết KPI vs Actual</span>
+            <div class="cc-meta"><span class="cc-export" onclick="exportTbl('kpiActualTb','kpi-actual-detail')">↓ CSV</span></div>
+          </div>
+          <div class="tbl-wrap">
+            <table id="kpiActualTable"><thead><tr>
+              <th>Tháng</th><th>Kênh</th>
+              <th class="tr">KPI (+VAT)</th><th class="tr">Actual (+VAT)</th>
+              <th class="tr">Actual (-VAT)</th><th class="tr">Đạt %</th>
+              <th class="tr">+/- vs KPI</th><th style="min-width:90px">Progress</th>
+            </tr></thead><tbody id="kpiActualTb"></tbody></table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══ INSIGHTS ══ -->
+      <div class="pane" id="pane-insights">
+        <div class="sec-hdr"><span class="sec-title">🔮 Tất cả Insights</span><div class="sec-line"></div></div>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px" id="insightsAll"></div>
+      </div>
+
+      <!-- ══ FACEBOOK ══ -->
+      <div class="pane" id="pane-facebook">
+ 
+      <!-- Toolbar -->
+    <div style="display:flex;gap:4px;margin-bottom:16px;background:var(--s2);border:1px solid var(--b1);border-radius:9px;padding:3px;width:fit-content">
+      <button class="tab-btn on" id="fbTab-overview" onclick="switchFbTab('overview',this)">📊 Tổng quan</button>
+      <button class="tab-btn" id="fbTab-followers" onclick="switchFbTab('followers',this)">👥 Followers</button>
+      <button class="tab-btn" id="fbTab-content" onclick="switchFbTab('content',this)">📝 Content</button>
+    </div>
+
+  <div id="fbSubPane-overview">
+    <span class="sec-title">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" style="display:inline;vertical-align:-2px;margin-right:5px;color:#1877f2"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+      Facebook Insights
+    </span>
+    <div class="sec-line"></div>
+    <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+      <input type="date" id="fb2-from" style="font-size:10.5px;padding:4px 8px">
+      <span style="color:var(--t3);font-size:11px">→</span>
+      <input type="date" id="fb2-to" style="font-size:10.5px;padding:4px 8px">
+      <button class="btn-apply" onclick="fb2Load(false)" style="font-size:10.5px;padding:4px 12px">Xem</button>
+      <button class="btn-outline" onclick="fb2Load(true)" id="fb2RefBtn" style="font-size:10.5px;padding:4px 10px">
+        <svg id="fb2RefIco" class="spin-ico" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        Làm mới
+      </button>
+      <span id="fb2LoadedAt" style="font-size:9.5px;color:var(--t3)"></span>
+    </div>
+ 
+  <!-- Error banner -->
+  <div id="fb2Error" style="display:none;background:var(--rose-l);border:1.5px solid var(--rose);border-radius:var(--r);padding:10px 14px;color:var(--rose);font-size:11.5px;margin-bottom:12px"></div>
+ 
+  <!-- Auto insights -->
+  <div id="fb2InsightsWrap" style="display:none;margin-bottom:14px">
+    <div class="sec-hdr"><span class="sec-title">💡 Nhận xét tự động</span><div class="sec-line"></div></div>
+    <div class="insights-grid" id="fb2InsightsList"></div>
+  </div>
+ 
+  <!-- KPI Grid — 8 cards -->
+  <div class="sec-hdr"><span class="sec-title">📊 Tổng quan hiệu suất</span><div class="sec-line"></div><span class="cc-tag" id="fb2PeriodTag"></span></div>
+  <div class="kpi-grid" id="fb2KpiGrid" style="grid-template-columns:repeat(4,1fr)">
+    <!-- skeleton -->
+    <div class="kcard" style="opacity:.35;background:var(--b1);height:100px"></div>
+    <div class="kcard" style="opacity:.35;background:var(--b1);height:100px"></div>
+    <div class="kcard" style="opacity:.35;background:var(--b1);height:100px"></div>
+    <div class="kcard" style="opacity:.35;background:var(--b1);height:100px"></div>
+    <div class="kcard" style="opacity:.35;background:var(--b1);height:100px"></div>
+    <div class="kcard" style="opacity:.35;background:var(--b1);height:100px"></div>
+    <div class="kcard" style="opacity:.35;background:var(--b1);height:100px"></div>
+    <div class="kcard" style="opacity:.35;background:var(--b1);height:100px"></div>
+  </div>
+ 
+  <!-- Trend + Paid/Organic donut -->
+  <div class="sec-hdr"><span class="sec-title">📈 Xu hướng & phân phối</span><div class="sec-line"></div></div>
+  <div class="g21" style="margin-bottom:12px">
+    <div class="cc">
+      <div class="cc-head">
+        <span class="cc-title">Xu hướng hàng ngày</span>
+        <div class="cc-meta">
+          <div style="display:flex;gap:3px;background:var(--s2);border:1px solid var(--b1);border-radius:8px;padding:2px" id="fb2TrendPills">
+            <button class="time-btn on" data-metric="impressions" onclick="fb2SwitchTrend(this)">Impressions</button>
+            <button class="time-btn" data-metric="engagements" onclick="fb2SwitchTrend(this)">Engagements</button>
+            <button class="time-btn" data-metric="follows" onclick="fb2SwitchTrend(this)">Follows</button>
+            <button class="time-btn" data-metric="videoViews" onclick="fb2SwitchTrend(this)">Video</button>
+          </div>
+          <span class="cc-export" onclick="exportChart('fb2TrendChart','fb-trend')">↓ PNG</span>
+        </div>
+      </div>
+      <div class="cw h260"><canvas id="fb2TrendChart"></canvas></div>
+    </div>
+    <div class="cc">
+      <div class="cc-head"><span class="cc-title">Paid vs Organic Reach</span></div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:12px;padding:8px 0">
+        <div class="cw" style="width:100%;height:180px"><canvas id="fb2DonutChart"></canvas></div>
+        <div id="fb2DonutLegend" style="width:100%;display:flex;flex-direction:column;gap:6px;padding:0 8px"></div>
+      </div>
+    </div>
+  </div>
+ 
+  <!-- Phễu + Post types + Reactions -->
+  <div class="g3" style="margin-bottom:12px">
+    <div class="cc">
+      <div class="cc-head"><span class="cc-title">🔽 Phễu tương tác</span></div>
+      <div id="fb2Funnel" style="display:flex;flex-direction:column;gap:3px;padding:4px 0"></div>
+    </div>
+    <div class="cc">
+      <div class="cc-head"><span class="cc-title">📂 Loại bài viết</span></div>
+      <div id="fb2PostTypes" style="display:flex;flex-direction:column;gap:10px;padding:4px 0"></div>
+    </div>
+    <div class="cc">
+      <div class="cc-head"><span class="cc-title">❤️ Reactions</span></div>
+      <div id="fb2Reactions" style="display:flex;flex-wrap:wrap;gap:8px;padding:4px 0"></div>
+    </div>
+  </div>
+ 
+  <!-- Top Posts -->
+  <div class="sec-hdr"><span class="sec-title">🏆 Top bài viết hiệu quả nhất</span><div class="sec-line"></div></div>
+  <div id="fb2TopPosts" style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px">
+    <div class="kcard" style="opacity:.3;height:60px"></div>
+  </div>
+ 
+ <!-- ── Daily Table ─────────────────────────────── -->
+<div class="sec-hdr" style="margin-top:14px">
+  <span class="sec-title">📅 Tương tác trang theo ngày</span>
+  <div class="sec-line"></div>
+</div>
+<div style="overflow-x:auto;border-radius:var(--r);border:1px solid var(--b1);margin-bottom:14px">
+  <table id="fb2DailyTable" style="width:100%;border-collapse:collapse;min-width:900px;font-size:11px">
+    <thead>
+      <tr style="background:var(--s2);border-bottom:1px solid var(--b1)">
+        <th class="fb2-th" onclick="fb2SortDaily('date')">Date <span class="fb2-sort-ico" data-col="date"></span></th>
+        <th class="fb2-th" onclick="fb2SortDaily('follows')">Follows <span class="fb2-sort-ico" data-col="follows"></span></th>
+        <th class="fb2-th" onclick="fb2SortDaily('pageViews')">Page views <span class="fb2-sort-ico" data-col="pageViews"></span></th>
+        <th class="fb2-th" onclick="fb2SortDaily('impressions')">Page impressions <span class="fb2-sort-ico" data-col="impressions"></span></th>
+        <th class="fb2-th" onclick="fb2SortDaily('reach')">Reach <span class="fb2-sort-ico" data-col="reach"></span></th>
+        <th class="fb2-th" onclick="fb2SortDaily('frequency')">Frequency <span class="fb2-sort-ico" data-col="frequency"></span></th>
+        <th class="fb2-th" onclick="fb2SortDaily('videoViews')">Video views <span class="fb2-sort-ico" data-col="videoViews"></span></th>
+        <th class="fb2-th" onclick="fb2SortDaily('postImpressions')">Posts impressions <span class="fb2-sort-ico" data-col="postImpressions"></span></th>
+        <th class="fb2-th" onclick="fb2SortDaily('engagements')">Post engagements <span class="fb2-sort-ico" data-col="engagements"></span></th>
+        <th class="fb2-th" onclick="fb2SortDaily('er')" style="color:var(--blue)">ER <span class="fb2-sort-ico" data-col="er"></span></th>
+        <th class="fb2-th" onclick="fb2SortDaily('reactions')">Posts reactions <span class="fb2-sort-ico" data-col="reactions"></span></th>
+      </tr>
+    </thead>
+    <tbody id="fb2DailyBody">
+      <tr><td colspan="11" style="text-align:center;padding:28px;color:var(--t3)">Đang tải...</td></tr>
+    </tbody>
+    <tfoot id="fb2DailyFoot"></tfoot>
+  </table>
+</div>
+
+<!-- ── Top 5 Content ──────────────────────────── -->
+<div class="sec-hdr" style="margin-top:4px">
+  <span class="sec-title">🏆 TOP 5 CONTENT</span>
+  <div class="sec-line"></div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px" id="fb2Top5Wrap">
+  <!-- Views -->
+  <div class="cc" style="padding:12px">
+    <div class="cc-head" style="margin-bottom:8px">
+      <span class="cc-title">👁️ Top Views</span>
+    </div>
+    <div id="fb2Top5Views" style="display:flex;flex-direction:column;gap:6px"></div>
+  </div>
+  <!-- Likes -->
+  <div class="cc" style="padding:12px">
+    <div class="cc-head" style="margin-bottom:8px">
+      <span class="cc-title">👍 Top Likes</span>
+    </div>
+    <div id="fb2Top5Likes" style="display:flex;flex-direction:column;gap:6px"></div>
+  </div>
+  <!-- Clicks -->
+  <div class="cc" style="padding:12px">
+    <div class="cc-head" style="margin-bottom:8px">
+      <span class="cc-title">🖱️ Top Clicks</span>
+    </div>
+    <div id="fb2Top5Clicks" style="display:flex;flex-direction:column;gap:6px"></div>
+  </div>
+</div>
+
+  <!-- Paid vs Organic stacked + Top cities -->
+  <div class="g21" style="margin-bottom:14px">
+    <div class="cc">
+      <div class="cc-head">
+        <span class="cc-title">Paid vs Organic Impressions / ngày</span>
+        <span class="cc-export" onclick="exportChart('fb2POChart','fb-paid-organic')">↓ PNG</span>
+      </div>
+      <div class="cw h260"><canvas id="fb2POChart"></canvas></div>
+    </div>
+    <div class="cc">
+      <div class="cc-head"><span class="cc-title">🗺️ Top thành phố (Followers)</span></div>
+      <div id="fb2Cities" style="display:flex;flex-direction:column;gap:5px;padding:4px 0;overflow-y:auto;max-height:280px"></div>
+    </div>
+  </div>
+</div>
+<!-- ══ Tab Followers ══ -->
+<div id="fbSubPane-followers" style="display:none">
+  <div class="sec-hdr">
+    <span class="sec-title">👥 Phân tích Followers</span>
+    <div class="sec-line"></div>
+    <span class="cc-tag" id="fb2FollowerPeriodTag"></span>
+  </div>
+
+  <!-- KPI top -->
+  <div style="display:flex;gap:12px;margin-bottom:14px;flex-wrap:wrap">
+    <div class="kcard" style="--kc:var(--blue);min-width:140px">
+      <div class="kcard-accent"></div><div class="kcard-bg"></div>
+      <div class="klbl">👥 Total page followers</div>
+      <div class="kval" id="fb2fol-total">–</div>
+    </div>
+    <div class="kcard" style="--kc:var(--green);min-width:140px">
+      <div class="kcard-accent"></div><div class="kcard-bg"></div>
+      <div class="klbl">➕ Page daily follows</div>
+      <div class="kval" id="fb2fol-daily">–</div>
+    </div>
+  </div>
+
+  <!-- Phễu + Chart follows hàng ngày -->
+  <div class="g21" style="margin-bottom:12px">
+    <!-- Phễu -->
+    <div class="cc" style="padding:14px">
+      <div class="cc-head"><span class="cc-title">Phễu tương tác của người dùng</span></div>
+      <div id="fb2FunnelReal" style="display:flex;flex-direction:column;align-items:center;gap:0;margin-top:10px;padding:0 8px"></div>
+    </div>
+    <!-- Line chart daily follows -->
+    <div class="cc">
+      <div class="cc-head">
+        <span class="cc-title">Thay đổi lượt follows hàng ngày</span>
+        <span class="cc-export" onclick="exportChart('fb2FollowerGrowthChart','fb-follower-growth')">↓ PNG</span>
+      </div>
+      <div class="cw h260"><canvas id="fb2FollowerGrowthChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Vị trí địa lý: list + map -->
+  <div class="sec-hdr">
+    <span class="sec-title">🗺️ Vị trí địa lý (Heatmap Followers)</span>
+    <div class="sec-line"></div>
+  </div>
+  <div class="g21" style="margin-bottom:14px">
+    <!-- City list (bảng xếp hạng) -->
+    <div class="cc" style="padding:0;overflow:hidden">
+      <table style="width:100%;border-collapse:collapse;font-size:11.5px">
+        <thead>
+          <tr style="background:var(--s2);border-bottom:1px solid var(--b1)">
+            <th style="padding:8px 12px;text-align:left;font-weight:700;color:var(--t3);font-size:10px">Thành phố</th>
+            <th style="padding:8px 12px;text-align:right;font-weight:700;color:var(--t3);font-size:10px">Followers ▼</th>
+          </tr>
+        </thead>
+        <tbody id="fb2CityTable">
+          <tr><td colspan="2" class="text-center" style="padding:20px;color:var(--t3)">Đang tải dữ liệu...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Google Map Heatmap -->
+    <div class="cc" style="padding:0;overflow:hidden;position:relative;min-height:320px">
+      <div id="fb2GMap" style="width:100%;height:100%;min-height:320px;border-radius:var(--r2);"></div>
+      
+      <!-- Loading overlay khi map đang khởi tạo / geocoding -->
+      <div id="fb2MapLoading" style="position:absolute;inset:0;background:rgba(15,23,42,0.7);display:flex;align-items:center;justify-content:center;flex-direction:column;color:#fff;z-index:10">
+        <div class="spinner" style="width:40px;height:40px;border:4px solid #64748b;border-top:4px solid #e879f9;border-radius:50%;animation:spin 1s linear infinite;"></div>
+        <div style="margin-top:12px;font-size:13px">Đang vẽ heatmap followers...</div>
+      </div>
+
+      <!-- Fallback nếu map lỗi -->
+      <div id="fb2MapError" style="position:absolute;inset:0;background:var(--s2);display:none;align-items:center;justify-content:center;flex-direction:column;color:var(--t3);z-index:10">
+        <div style="font-size:32px">⚠️</div>
+        <div style="margin-top:8px;text-align:center">Không thể tải bản đồ<br><small style="font-size:11px">Kiểm tra kết nối hoặc API key</small></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  @keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+</style>
+
+<!-- ══ Tab Content ══ -->
+<div id="fbSubPane-content" style="display:none">
+  <div class="sec-hdr">
+    <span class="sec-title">📝 Phân tích Content</span>
+    <div class="sec-line"></div>
+  </div>
+
+  <!-- TOP CONTENT section -->
+  <div class="sec-hdr" style="margin-top:4px">
+    <span class="sec-title">🏆 TOP CONTENT</span>
+    <div class="sec-line"></div>
+  </div>
+
+  <!-- Summary + 2 top posts nổi bật -->
+  <div style="display:grid;grid-template-columns:180px 1fr 1fr;gap:12px;margin-bottom:14px" id="fb2TopContentWrap">
+    <!-- Tổng số -->
+    <div class="cc" style="padding:14px;display:flex;flex-direction:column;gap:8px">
+      <div style="font-size:10px;color:var(--t3);font-weight:700;text-transform:uppercase;letter-spacing:.5px">Tổng số bài viết đã đăng</div>
+      <div style="font-size:32px;font-weight:800;color:var(--text)" id="fb2cTotalPosts">–</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px">
+        <div>
+          <div style="font-size:9px;color:var(--t3)">Media views</div>
+          <div style="font-size:13px;font-weight:700" id="fb2cTotalViews">–</div>
+        </div>
+        <div>
+          <div style="font-size:9px;color:var(--t3)">Likes</div>
+          <div style="font-size:13px;font-weight:700" id="fb2cTotalLikes">–</div>
+        </div>
+        <div>
+          <div style="font-size:9px;color:var(--t3)">Comments</div>
+          <div style="font-size:13px;font-weight:700" id="fb2cTotalComments">–</div>
+        </div>
+        <div>
+          <div style="font-size:9px;color:var(--t3)">CTR</div>
+          <div style="font-size:13px;font-weight:700" id="fb2cTotalCtr">–</div>
+        </div>
+      </div>
+    </div>
+    <!-- Bài viết được hiện thị nhiều nhất -->
+    <div class="cc" style="padding:12px">
+      <div style="font-size:10px;color:var(--t3);font-weight:700;margin-bottom:8px;text-transform:uppercase;letter-spacing:.4px">Bài viết được hiển thị nhiều nhất</div>
+      <div id="fb2TopByViews"></div>
+    </div>
+    <!-- Bài viết comment nhiều nhất -->
+    <div class="cc" style="padding:12px">
+      <div style="font-size:10px;color:var(--t3);font-weight:700;margin-bottom:8px;text-transform:uppercase;letter-spacing:.4px">Bài viết comment nhiều nhất</div>
+      <div id="fb2TopByComments"></div>
+    </div>
+  </div>
+
+  <!-- Type of posts + Quantity by type + Details table -->
+  <div style="display:grid;grid-template-columns:200px 1fr 1fr;gap:12px;margin-bottom:14px">
+    <!-- Donut type -->
+    <div class="cc" style="padding:12px">
+      <div class="cc-head"><span class="cc-title">Type of posts</span></div>
+      <div style="height:160px"><canvas id="fb2TypeDonut"></canvas></div>
+      <div id="fb2TypeDonutLegend" style="display:flex;flex-direction:column;gap:4px;margin-top:8px"></div>
+    </div>
+    <!-- Bar quantity -->
+    <div class="cc" style="padding:12px">
+      <div class="cc-head"><span class="cc-title">Quantity of posts by type</span></div>
+      <div class="cw h200"><canvas id="fb2TypeBar"></canvas></div>
+    </div>
+    <!-- Details table by type -->
+    <div class="cc" style="padding:0;overflow:hidden">
+      <div style="padding:10px 12px;border-bottom:1px solid var(--b1);font-size:11px;font-weight:700">Details report by type</div>
+      <table style="width:100%;border-collapse:collapse;font-size:11px">
+        <thead>
+          <tr style="background:var(--s2);border-bottom:1px solid var(--b1)">
+            <th style="padding:6px 10px;text-align:left;color:var(--t3);font-size:9.5px">Type</th>
+            <th style="padding:6px 8px;text-align:right;color:var(--t3);font-size:9.5px">Qty ▼</th>
+            <th style="padding:6px 8px;text-align:right;color:var(--t3);font-size:9.5px">CTR</th>
+            <th style="padding:6px 8px;text-align:right;color:var(--t3);font-size:9.5px">Clicks</th>
+            <th style="padding:6px 8px;text-align:right;color:var(--t3);font-size:9.5px">Impressions</th>
+            <th style="padding:6px 8px;text-align:right;color:var(--t3);font-size:9.5px">Likes</th>
+          </tr>
+        </thead>
+        <tbody id="fb2TypeTableBody"></tbody>
+        <tfoot id="fb2TypeTableFoot" style="border-top:1.5px solid var(--b1)"></tfoot>
+      </table>
+    </div>
+  </div>
+
+  <!-- BÁO CÁO CONTENT CHI TIẾT -->
+  <div class="sec-hdr">
+    <span class="sec-title">📋 Báo cáo content chi tiết</span>
+    <div class="sec-line"></div>
+    <input class="tbl-search" placeholder="🔍 Tìm bài viết…"
+      oninput="fb2FilterContent(this.value)"
+      style="width:180px;font-size:10.5px;padding:3px 8px">
+  </div>
+  <div style="overflow-x:auto;border-radius:var(--r);border:1px solid var(--b1);margin-bottom:14px">
+    <table id="fb2DetailTable" style="width:100%;border-collapse:collapse;min-width:1000px;font-size:11px">
+      <thead>
+        <tr style="background:var(--s2);border-bottom:1px solid var(--b1)">
+          <th class="fb2th2" onclick="fb2SortContent('idx')">#</th>
+          <th class="fb2th2" onclick="fb2SortContent('createdTime')">Create time ↕</th>
+          <th class="fb2th2">Img</th>
+          <th class="fb2th2" onclick="fb2SortContent('message')">Caption ↕</th>
+          <th class="fb2th2">Link posts</th>
+          <th class="fb2th2 tr" onclick="fb2SortContent('impressions')">Impr. ↕</th>
+          <th class="fb2th2 tr" onclick="fb2SortContent('reach')">Reach ↕</th>
+          <th class="fb2th2 tr" onclick="fb2SortContent('frequency')">Freq. ↕</th>
+          <th class="fb2th2 tr" onclick="fb2SortContent('organicReachPct')">Reach org% ↕</th>
+          <th class="fb2th2 tr" onclick="fb2SortContent('clicks')">Clicks ↕</th>
+          <th class="fb2th2 tr" onclick="fb2SortContent('er')">CTR% ↕</th>
+          <th class="fb2th2 tr" onclick="fb2SortContent('comments')">Comm. ↕</th>
+          <th class="fb2th2 tr" onclick="fb2SortContent('likes')">Likes ↕</th>
+          <th class="fb2th2 tr" onclick="fb2SortContent('shares')">Shares ↕</th>
+        </tr>
+      </thead>
+      <tbody id="fb2DetailBody"></tbody>
+      <tfoot id="fb2DetailFoot"></tfoot>
+    </table>
+  </div>
+
+  <!-- REACTION REPORT -->
+  <div class="sec-hdr">
+    <span class="sec-title">❤️ Reaction Report</span>
+    <div class="sec-line"></div>
+  </div>
+  <div style="display:grid;grid-template-columns:200px 1fr;gap:12px;margin-bottom:12px">
+    <!-- KPI reaction cards -->
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <div id="fb2ReactionKpis"></div>
+    </div>
+    <!-- Reactions theo ngày -->
+    <div class="cc" style="padding:12px">
+      <div class="cc-head"><span class="cc-title">Số liệu hàng ngày</span></div>
+      <div style="overflow-x:auto">
+        <table id="fb2ReactionDailyTable" style="width:100%;border-collapse:collapse;font-size:11px;min-width:500px">
+          <thead>
+            <tr style="background:var(--s2);border-bottom:1px solid var(--b1)">
+              <th style="padding:6px 10px;text-align:left;color:var(--t3);font-size:9.5px">Created</th>
+              <th style="padding:6px 8px;text-align:right;color:var(--t3);font-size:9.5px">Total</th>
+              <th style="padding:6px 8px;text-align:right;color:var(--rose);font-size:13px">👍</th>
+              <th style="padding:6px 8px;text-align:right;color:var(--rose);font-size:13px">❤️</th>
+              <th style="padding:6px 8px;text-align:right;color:var(--rose);font-size:13px">😂</th>
+              <th style="padding:6px 8px;text-align:right;color:var(--rose);font-size:13px">😮</th>
+              <th style="padding:6px 8px;text-align:right;color:var(--rose);font-size:13px">😢</th>
+              <th style="padding:6px 8px;text-align:right;color:var(--rose);font-size:13px">😠</th>
+            </tr>
+          </thead>
+          <tbody id="fb2ReactionDailyBody"></tbody>
+          <tfoot id="fb2ReactionDailyFoot"></tfoot>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Thống kê tương tác theo bài viết -->
+  <div class="cc" style="margin-bottom:14px;padding:0;overflow:hidden">
+    <div style="padding:10px 14px;border-bottom:1px solid var(--b1);font-size:11px;font-weight:700">
+      Thống kê tương tác theo bài viết
+    </div>
+    <div style="overflow-x:auto">
+      <table style="width:100%;border-collapse:collapse;font-size:11px;min-width:600px">
+        <thead>
+          <tr style="background:var(--s2);border-bottom:1px solid var(--b1)">
+            <th style="padding:6px 10px;text-align:left;color:var(--t3);font-size:9.5px">Message</th>
+            <th style="padding:6px 8px;text-align:center;font-size:9.5px;color:var(--t3)">Img</th>
+            <th style="padding:6px 8px;text-align:right;color:var(--t3);font-size:9.5px">Total</th>
+            <th style="padding:6px 8px;text-align:right;font-size:13px">👍</th>
+            <th style="padding:6px 8px;text-align:right;font-size:13px">❤️</th>
+            <th style="padding:6px 8px;text-align:right;font-size:13px">😂</th>
+            <th style="padding:6px 8px;text-align:right;font-size:13px">😮</th>
+            <th style="padding:6px 8px;text-align:right;font-size:13px">😢</th>
+            <th style="padding:6px 8px;text-align:right;font-size:13px">😠</th>
+          </tr>
+        </thead>
+        <tbody id="fb2ReactionPostBody"></tbody>
+        <tfoot id="fb2ReactionPostFoot"></tfoot>
+      </table>
+    </div>
+  </div>
+</div>
+      </div>
+ 
+  <div class="pane" id="pane-tiktok">
+    <!-- Loading Overlay -->
+  <div id="loadingOverlay" class="loading-overlay">
+    <div class="spinner"></div>
+    <p>Loading data...</p>
+  </div>
+
+  <!-- Top App Bar (Full Width) -->
+  <header class="app-header">
+    <div class="header-left">
+      <div class="logo-area">
+        <h1><i class="fab fa-tiktok"></i> TikTok Insights</h1>
+      </div>
+    </div>
+
+    <nav class="main-nav">
+      <a href="#" class="nav-link active" onclick="switchView('overview'); return false;">Overview</a>
+      <a href="#" class="nav-link" onclick="switchView('content'); return false;">Content</a>
+      <a href="#" class="nav-link" onclick="switchView('benchmarks'); return false;">Benchmarks Market</a>
+    </nav>
+
+    <div class="header-right">
+      <!-- Profile hidden as requested -->
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <div class="container">
+
+    <!-- Page Header (Title & Filters) -->
+    <div class="page-header">
+      <div class="page-title-section">
+        <h2>Performance Overview <span class="latency-badge">Data lag: 2-3 days</span></h2>
+        <p>Analyze your growth and engagement trends. (Note: TikTok data is finalized after 48-72h).</p>
+      </div>
+
+      <!-- Filters (Moved from Top Bar) -->
+      <div class="header-filters">
+        <div class="filter-group date-range-group">
+          <div class="date-range-trigger-wrapper">
+            <i class="far fa-calendar date-range-icon"></i>
+            <input type="text" id="dateRangeInput" class="date-range-trigger" placeholder="Select date range"
+              readonly />
+            <i class="fas fa-chevron-down date-range-arrow"></i>
+          </div>
+          <!-- Hidden inputs for actual date values -->
+          <input type="hidden" id="startDate" />
+          <input type="hidden" id="endDate" />
+        </div>
+
+        <!-- Caption Filter (New) -->
+        <div class="filter-group caption-filter-group hidden">
+          <div class="custom-select-wrapper" id="captionSelectWrapper">
+            <div class="custom-select-trigger">
+              <i class="fas fa-quote-left select-icon"></i>
+              <span id="selectedCaptionLabel">All Captions</span>
+              <i class="fas fa-chevron-down select-arrow"></i>
+            </div>
+            <div class="custom-select-dropdown">
+              <div class="select-search-wrapper">
+                <i class="fas fa-search search-icon"></i>
+                <input type="text" id="captionSearchInput" placeholder="Search captions..." />
+              </div>
+              <div class="select-options-list" id="captionOptionsList">
+                <!-- Dynamically populated -->
+                <div class="select-option active" data-value="All">All Captions</div>
+              </div>
+            </div>
+          </div>
+          <input type="hidden" id="selectedCaption" value="All" />
+        </div>
+
+        <div class="filter-actions">
+          <button id="resetFiltersBtn" class="btn-reset" title="Reset filters">
+            <i class="fas fa-undo"></i>
+          </button>
+          <button id="applyFiltersBtn" class="btn-apply">
+            <i class="fas fa-check"></i> Apply
+          </button>
+          <button id="refreshBtn" class="btn-refresh-header">
+            <i class="fas fa-sync"></i> Refresh
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW: OVERVIEW -->
+    <div id="view-overview" class="view-section active">
+      <!-- KPI Cards Row -->
+      <div class="kpi-grid">
+        <!-- 1. Total Followers -->
+        <div class="kpi-card followers">
+          <div class="kpi-icon-wrapper">
+            <i class="fas fa-users"></i>
+          </div>
+          <div class="kpi-content">
+            <h3>Total Followers</h3>
+            <p id="kpiFollowers" class="kpi-value">--</p>
+          </div>
+        </div>
+
+        <!-- 2. Profile Views -->
+        <div class="kpi-card profile-views">
+          <div class="kpi-icon-wrapper">
+            <i class="fas fa-user-circle"></i>
+          </div>
+          <div class="kpi-content">
+            <h3>Profile Views</h3>
+            <p id="kpiProfileViews" class="kpi-value">--</p>
+          </div>
+        </div>
+
+        <!-- 3. Followers Activity Count -->
+        <div class="kpi-card activity">
+          <div class="kpi-icon-wrapper">
+            <i class="fas fa-chart-bar"></i>
+          </div>
+          <div class="kpi-content">
+            <h3>Followers Activity</h3>
+            <p id="kpiAudienceActivity" class="kpi-value">--</p>
+          </div>
+        </div>
+
+        <!-- 4. Video Views Count -->
+        <div class="kpi-card views">
+          <div class="kpi-icon-wrapper">
+            <i class="fas fa-eye"></i>
+          </div>
+          <div class="kpi-content">
+            <h3>Total Video Views</h3>
+            <p id="kpiVideoViews" class="kpi-value">--</p>
+          </div>
+        </div>
+
+
+        <!-- 6. Full Video Watch Rate -->
+        <div class="kpi-card watch-rate">
+          <div class="kpi-icon-wrapper">
+            <i class="fas fa-play-circle"></i>
+          </div>
+          <div class="kpi-content">
+            <h3>Watch Rate (%)</h3>
+            <p id="kpiWatchRate" class="kpi-value">--</p>
+          </div>
+        </div>
+
+        <!-- 7. Likes -->
+        <div class="kpi-card engagement">
+          <div class="kpi-icon-wrapper">
+            <i class="fas fa-heart"></i>
+          </div>
+          <div class="kpi-content">
+            <h3>Total Likes</h3>
+            <p id="kpiLikes" class="kpi-value">--</p>
+          </div>
+        </div>
+
+        <!-- 8. Shares -->
+        <div class="kpi-card shares">
+          <div class="kpi-icon-wrapper">
+            <i class="fas fa-share"></i>
+          </div>
+          <div class="kpi-content">
+            <h3>Total Shares</h3>
+            <p id="kpiShares" class="kpi-value">--</p>
+          </div>
+        </div>
+
+        <!-- 9. Comments -->
+        <div class="kpi-card comments">
+          <div class="kpi-icon-wrapper">
+            <i class="fas fa-comments"></i>
+          </div>
+          <div class="kpi-content">
+            <h3>Total Comments</h3>
+            <p id="kpiComments" class="kpi-value">--</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Analytical Charts Row (New) -->
+      <div class="analytical-charts-grid">
+        <!-- 1. Follower vs Profile Views -->
+        <section class="card chart-card" id="followerProfileCard">
+          <div class="card-header">
+            <h2><i class="fas fa-chart-line"></i> Profile Views vs New Followers</h2>
+            <div class="drill-controls">
+              <button class="btn-drill" onclick="handleDrill('followerProfile', 'up')"
+                title="Higher Level (Month/Year)"><i class="fas fa-arrow-up"></i></button>
+              <button class="btn-drill" onclick="handleDrill('followerProfile', 'down')" title="More Detail (Day)"><i
+                  class="fas fa-arrow-down"></i></button>
+            </div>
+          </div>
+          <div class="chart-container-medium">
+            <div class="chart-scroll-wrapper">
+              <canvas id="followerProfileChart"></canvas>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Video Views vs Reach -->
+        <section class="card chart-card" id="viewsReachCard">
+          <div class="card-header">
+            <h2><i class="fas fa-chart-bar"></i> Video Views vs Reach</h2>
+            <div class="drill-controls">
+              <button class="btn-drill" onclick="handleDrill('viewsReach', 'up')" title="Higher Level (Month/Year)"><i
+                  class="fas fa-arrow-up"></i></button>
+              <button class="btn-drill" onclick="handleDrill('viewsReach', 'down')" title="More Detail (Day)"><i
+                  class="fas fa-arrow-down"></i></button>
+            </div>
+          </div>
+          <div class="chart-container-medium">
+            <div class="chart-scroll-wrapper">
+              <canvas id="viewsReachChart"></canvas>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- 3. Audience activity - Moved to separate row -->
+      <div class="full-width-chart-row">
+        <section class="card chart-card" id="audienceActivityCard">
+          <div class="card-header">
+            <h2><i class="fas fa-wave-square"></i> Followers Activity on Tiktok Platform</h2>
+            <div class="drill-controls">
+              <button class="btn-drill" onclick="handleDrill('audienceActivityLine', 'up')"
+                title="Higher Level (Month/Year)"><i class="fas fa-arrow-up"></i></button>
+              <button class="btn-drill" onclick="handleDrill('audienceActivityLine', 'down')"
+                title="More Detail (Day)"><i class="fas fa-arrow-down"></i></button>
+            </div>
+          </div>
+          <div class="chart-container-medium">
+            <div class="chart-scroll-wrapper">
+              <canvas id="audienceActivityLineChart"></canvas>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Demographics Overview Row (New) -->
+      <div class="demographics-charts-grid">
+        <!-- 4. Audience by Gender -->
+        <section class="card chart-card">
+          <div class="card-header">
+            <h2><i class="fas fa-venus-mars"></i> Audience by Gender</h2>
+          </div>
+          <div class="chart-container-medium">
+            <canvas id="genderChart"></canvas>
+          </div>
+        </section>
+
+        <!-- 5. Audience by Age -->
+        <section class="card chart-card">
+          <div class="card-header">
+            <h2><i class="fas fa-birthday-cake"></i> Audience by Age</h2>
+          </div>
+          <div class="chart-container-medium">
+            <canvas id="ageChart"></canvas>
+          </div>
+        </section>
+      </div>
+
+      <!-- Hourly Activity Insights Row (New) -->
+      <div class="demographics-charts-grid" style="margin-top: 1.25rem;">
+        <!-- 6. Top 5 Hours -->
+        <section class="card chart-card">
+          <div class="card-header">
+            <h2><i class="fas fa-crown"></i> Top 5 Peak Hours Activity</h2>
+          </div>
+          <div class="chart-container-medium">
+            <canvas id="topHourlyChart"></canvas>
+          </div>
+        </section>
+
+        <!-- 7. Hourly Activity Table -->
+        <section class="card chart-card">
+          <div class="card-header">
+            <h2><i class="fas fa-list-ol"></i> Hourly Activity Details</h2>
+          </div>
+          <div class="table-scroll-container" style="max-height: 320px;">
+            <table id="hourlyActivityTable" class="insights-table">
+              <thead>
+                <tr>
+                  <th class="text-center" style="width: 40px;">#</th>
+                  <th onclick="sortTkTable('hourlyActivityTable', 1)">Hour <i class="fas fa-sort"></i></th>
+                  <th class="text-right" onclick="sortTkTable('hourlyActivityTable', 2)">Count <i class="fas fa-sort"></i>
+                  </th>
+                  <th class="text-right" onclick="sortTkTable('hourlyActivityTable', 3)">% OF TOTAL <i
+                      class="fas fa-sort"></i></th>
+
+
+                </tr>
+              </thead>
+              <tbody id="hourlyActivityTableBody">
+                <tr>
+                  <td colspan="3" class="text-center">Loading...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- Geographic Insights Row (New) -->
+      <div class="geographic-charts-grid" style="margin-top: 1.25rem;">
+        <!-- 8. Top 10 Countries -->
+        <section class="card chart-card">
+          <div class="card-header">
+            <h2><i class="fas fa-globe"></i> Top 10 Countries by followers</h2>
+          </div>
+          <div class="chart-container-medium">
+            <canvas id="countriesChart"></canvas>
+          </div>
+        </section>
+
+        <!-- 9. Top 10 Cities -->
+        <section class="card chart-card" id="citiesCard">
+          <div class="card-header">
+            <h2><i class="fas fa-city"></i> Top 10 Cities by followers</h2>
+          </div>
+          <div class="chart-container-medium">
+            <canvas id="citiesChart"></canvas>
+          </div>
+        </section>
+
+        <!-- 10. Map Visualization -->
+        <section class="card chart-card">
+          <div class="card-header">
+            <h2><i class="fas fa-map-marked-alt"></i> Audience Distribution Map</h2>
+          </div>
+          <div class="chart-container-medium" id="mapChartContainer">
+            <div id="geoChart" style="width: 100%; height: 100%;"></div>
+          </div>
+        </section>
+      </div>
+
+
+      <!-- Daily Metrics Table (Moved from Content) -->
+      <div class="dashboard-row" style="margin-top: 1.25rem; margin-bottom: 1.25rem;">
+        <div class="row-full-width">
+          <section class="card">
+            <div class="card-header">
+              <h2><i class="fas fa-table"></i> Daily Performance Metrics (Detailed)</h2>
+            </div>
+            <div class="table-scroll-container">
+              <table id="metricsTable" class="insights-table sortable-table">
+                <thead>
+                  <tr>
+                    <th onclick="sortTkTable('metricsTable', 0)">Date <i class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTkTable('metricsTable', 1)">Followers <i class="fas fa-sort"></i>
+                    </th>
+                    <th class="text-right" onclick="sortTkTable('metricsTable', 2)">Video Views <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTkTable('metricsTable', 3)">Likes <i class="fas fa-sort"></i>
+                    </th>
+                    <th class="text-right" onclick="sortTkTable('metricsTable', 4)">Comments <i class="fas fa-sort"></i>
+                    </th>
+                    <th class="text-right" onclick="sortTkTable('metricsTable', 5)">Shares <i class="fas fa-sort"></i>
+                    </th>
+                    <th class="text-right" onclick="sortTkTable('metricsTable', 6)">Profile Views <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTkTable('metricsTable', 7)">New Followers <i
+                        class="fas fa-sort"></i></th>
+                  </tr>
+                </thead>
+                <tbody id="metricsTableBody">
+                  <tr>
+                    <td colspan="8" class="text-center">Loading...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- Follower Activity Heatmap Pivot Table -->
+      <div class="dashboard-row" style="margin-top: 1.25rem; margin-bottom: 1.25rem;">
+        <div class="row-full-width">
+          <section class="card">
+            <div class="card-header">
+              <h2><i class="fas fa-th"></i> Follower Activity Heatmap</h2>
+            </div>
+            <div class="heatmap-container">
+              <table id="activityHeatmap" class="heatmap-table">
+                <!-- Generated by JS -->
+                <thead>
+                  <tr>
+                    <th>Hour</th>
+                    <th>Mon</th>
+                    <th>Tue</th>
+                    <th>Wed</th>
+                    <th>Thu</th>
+                    <th>Fri</th>
+                    <th>Sat</th>
+                    <th>Sun</th>
+                  </tr>
+                </thead>
+                <tbody id="activityHeatmapBody">
+                  <tr>
+                    <td colspan="8" class="text-center">Loading...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+
+
+      <!-- Top 10 Video Tables (Overview) - Individual Rows -->
+      <div class="dashboard-row" style="margin-top: 1.25rem;">
+        <div class="row-full-width">
+          <section class="card">
+            <div class="card-header">
+              <h2><i class="fas fa-eye"></i> TOP 10 VIDEOS HAVE MOST VIEWS</h2>
+            </div>
+            <div class="table-scroll-container" style="max-height: 520px;">
+              <table id="topViewsOverviewTable" class="insights-table">
+                <thead>
+                  <tr>
+                    <th class="text-center" style="width: 40px;">#</th>
+                    <th onclick="sortTkTable('topViewsOverviewTable', 1)">Video Create Time <i class="fas fa-sort"></i>
+                    </th>
+                    <th onclick="sortTkTable('topViewsOverviewTable', 2)">Video Caption <i class="fas fa-sort"></i></th>
+                    <th>Video Preview</th>
+                    <th>Video Link</th>
+                    <th class="text-right" onclick="sortTkTable('topViewsOverviewTable', 5)">Views <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTkTable('topViewsOverviewTable', 6)">Reach <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTkTable('topViewsOverviewTable', 7)">NEW FOLLOWER <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTkTable('topViewsOverviewTable', 8)">Likes <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTkTable('topViewsOverviewTable', 9)">Comments <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTkTable('topViewsOverviewTable', 10)">Shares <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTkTable('topViewsOverviewTable', 11)">Engagement Rate <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTkTable('topViewsOverviewTable', 12)">Watch Full Rate (%) <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTkTable('topViewsOverviewTable', 13)">Total Time Watched <i
+                        class="fas fa-sort"></i></th>
+                  </tr>
+                </thead>
+                <tbody id="topViewsOverviewTableBody">
+                  <tr>
+                    <td colspan="14" class="text-center">Loading...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <div class="dashboard-row" style="margin-top: 1.25rem; margin-bottom: 1.25rem;">
+        <div class="row-full-width">
+          <section class="card">
+            <div class="card-header">
+              <h2><i class="fas fa-bolt"></i> TOP 10 VIDEOS HAVE MOST ENGAGEMENT RATE</h2>
+            </div>
+            <div class="table-scroll-container" style="max-height: 520px;">
+              <table id="topEngOverviewTable" class="insights-table">
+                <thead>
+                  <tr>
+                    <th class="text-center" style="width: 40px;">#</th>
+                    <th onclick="sortTkTable('topEngOverviewTable', 1)">Video Create Time <i class="fas fa-sort"></i></th>
+                    <th onclick="sortTkTable('topEngOverviewTable', 2)">Video Caption <i class="fas fa-sort"></i></th>
+                    <th>Video Preview</th>
+                    <th>Video Link</th>
+                    <th class="text-right" onclick="sortTkTable('topEngOverviewTable', 5)">Views <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTkTable('topEngOverviewTable', 6)">Reach <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTkTable('topEngOverviewTable', 7)">NEW FOLLOWER <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTkTable('topEngOverviewTable', 8)">Likes <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTkTable('topEngOverviewTable', 9)">Comments <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTkTable('topEngOverviewTable', 10)">Shares <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTkTable('topEngOverviewTable', 11)">Engagement Rate <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTkTable('topEngOverviewTable', 12)">Watch Full Rate (%) <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTkTable('topEngOverviewTable', 13)">Total Time Watched <i
+                        class="fas fa-sort"></i></th>
+                  </tr>
+                </thead>
+                <tbody id="topEngOverviewTableBody">
+                  <tr>
+                    <td colspan="14" class="text-center">Loading...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+
+    </div> <!-- End #view-overview -->
+
+    <!-- VIEW: CONTENT -->
+    <div id="view-content" class="view-section hidden">
+
+      <!-- Content KPI Grid (8 Cards - 2 Rows of 4) -->
+      <div class="kpi-grid-4col">
+        <div class="kpi-card views">
+          <div class="kpi-icon-wrapper"><i class="fas fa-eye"></i></div>
+          <div class="kpi-content">
+            <h3>Total Video Views</h3>
+            <p id="cKpiVideoViews" class="kpi-value">--</p>
+          </div>
+        </div>
+        <div class="kpi-card reach">
+          <div class="kpi-icon-wrapper"><i class="fas fa-bullseye"></i></div>
+          <div class="kpi-content">
+            <h3>Unique Reach</h3>
+            <p id="cKpiVideoReach" class="kpi-value">--</p>
+          </div>
+        </div>
+
+        <div class="kpi-card watch-rate">
+          <div class="kpi-icon-wrapper"><i class="fas fa-play-circle"></i></div>
+          <div class="kpi-content">
+            <h3>Full Watch Rate</h3>
+            <p id="cKpiWatchRate" class="kpi-value">--</p>
+          </div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-icon-wrapper"><i class="fas fa-clock"></i></div>
+          <div class="kpi-content">
+            <h3>Avg Time Watched</h3>
+            <p id="cKpiAvgTime" class="kpi-value">--</p>
+          </div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-icon-wrapper"><i class="fas fa-hourglass-half"></i></div>
+          <div class="kpi-content">
+            <h3>Total Time Watched</h3>
+            <p id="cKpiTotalTime" class="kpi-value">--</p>
+          </div>
+        </div>
+        <div class="kpi-card engagement">
+          <div class="kpi-icon-wrapper"><i class="fas fa-heart"></i></div>
+          <div class="kpi-content">
+            <h3>Total Likes</h3>
+            <p id="cKpiLikes" class="kpi-value">--</p>
+          </div>
+        </div>
+        <div class="kpi-card shares">
+          <div class="kpi-icon-wrapper"><i class="fas fa-share"></i></div>
+          <div class="kpi-content">
+            <h3>Total Shares</h3>
+            <p id="cKpiShares" class="kpi-value">--</p>
+          </div>
+        </div>
+        <div class="kpi-card comments">
+          <div class="kpi-icon-wrapper"><i class="fas fa-comments"></i></div>
+          <div class="kpi-content">
+            <h3>Total Comments</h3>
+            <p id="cKpiComments" class="kpi-value">--</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Audience Demographics Row (Content Specific) -->
+      <div class="demographics-charts-grid" style="margin-top: 1.25rem;">
+        <section class="card chart-card">
+          <div class="card-header">
+            <h2><i class="fas fa-venus-mars"></i> Content Audience Genders</h2>
+          </div>
+          <div class="chart-container-medium">
+            <canvas id="contentGenderChart"></canvas>
+          </div>
+        </section>
+
+        <section class="card chart-card">
+          <div class="card-header">
+            <h2><i class="fas fa-globe"></i> Content Audience Countries</h2>
+          </div>
+          <div class="chart-container-medium">
+            <canvas id="contentCountriesChart"></canvas>
+          </div>
+        </section>
+      </div>
+
+      <!-- Audience Stats Row (New) -->
+      <div class="demographics-charts-grid" style="margin-top: 1.25rem;">
+        <!-- Viewer Types Chart -->
+        <section class="card chart-card">
+          <div class="card-header">
+            <h2><i class="fas fa-users-viewfinder"></i> Viewer types <i class="fas fa-info-circle info-icon"
+                title="Data based on estimated counts from TikTok API"></i></h2>
+          </div>
+          <div id="viewerTypesContainer" class="viewer-types-container">
+            <div class="loading-placeholder">Loading viewer data...</div>
+          </div>
+        </section>
+
+        <!-- Impression Sources Table -->
+        <section class="card chart-card">
+          <div class="card-header">
+            <h2><i class="fas fa-layer-group"></i> Impression sources</h2>
+          </div>
+          <div class="table-scroll-container" style="max-height: 300px;">
+            <table id="impressionSourcesTable" class="insights-table">
+              <thead>
+                <tr>
+                  <th>Source</th>
+                  <th class="text-right">Value</th>
+                  <th class="text-right" style="width: 30%;">% of Total</th>
+                </tr>
+              </thead>
+              <tbody id="impressionSourcesTableBody">
+                <tr>
+                  <td colspan="3" class="text-center">Loading...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- Top Videos Table -->
+      <div class="dashboard-row" style="margin-top: 1.25rem; margin-bottom: 1.25rem;">
+        <div class="row-full-width">
+          <section class="card">
+            <div class="card-header">
+              <h2><i class="fas fa-table"></i> Content Report</h2>
+            </div>
+            <div class="table-scroll-container" style="max-height: 520px;">
+              <table id="topVideosTable" class="insights-table">
+                <thead>
+                  <tr>
+                    <th class="text-center" style="width: 40px;">#</th>
+                    <th onclick="sortTkTable('topVideosTable', 1)">Video Create Time <i class="fas fa-sort"></i></th>
+                    <th onclick="sortTkTable('topVideosTable', 2)">Video Caption <i class="fas fa-sort"></i></th>
+                    <th>Video Preview</th>
+                    <th>Video Link</th>
+                    <th class="text-right" onclick="sortTkTable('topVideosTable', 5)">Views <i class="fas fa-sort"></i>
+                    </th>
+                    <th class="text-right" onclick="sortTkTable('topVideosTable', 6)">Reach <i class="fas fa-sort"></i>
+                    </th>
+                    <th class="text-right" onclick="sortTkTable('topVideosTable', 7)">NEW FOLLOWER <i
+                        class="fas fa-sort"></i>
+                    </th>
+                    <th class="text-right" onclick="sortTkTable('topVideosTable', 8)">Likes <i class="fas fa-sort"></i>
+                    </th>
+                    <th class="text-right" onclick="sortTkTable('topVideosTable', 9)">Comments <i class="fas fa-sort"></i>
+                    </th>
+                    <th class="text-right" onclick="sortTkTable('topVideosTable', 10)">Shares <i class="fas fa-sort"></i>
+                    </th>
+                    <th class="text-right" onclick="sortTkTable('topVideosTable', 11)">Engagement Rate <i
+                        class="fas fa-sort"></i>
+                    </th>
+                    <th class="text-right" onclick="sortTkTable('topVideosTable', 12)">Watch Full Rate (%) <i
+                        class="fas fa-sort"></i>
+                    </th>
+                    <th class="text-right" onclick="sortTkTable('topVideosTable', 13)">Total Time Watched <i
+                        class="fas fa-sort"></i></th>
+                  </tr>
+                </thead>
+                <tbody id="topVideosTableBody">
+                  <tr>
+                    <td colspan="14" class="text-center">Loading...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+
+
+
+    </div> <!-- End view-content -->
+
+    <!-- VIEW: BENCHMARKS MARKET -->
+    <div id="view-benchmarks" class="view-section hidden">
+      <div class="section-header-styled">
+        <h2><i class="fas fa-chart-line"></i> Industry Benchmarks Market</h2>
+        <p>Compare your account performance against 24 different business categories on TikTok.</p>
+      </div>
+
+      <!-- Analysis Options Row -->
+      <div class="benchmarks-controls-row">
+        <div class="search-box">
+          <i class="fas fa-search"></i>
+          <input type="text" id="benchmarkSearchInput" placeholder="Search business category..." />
+        </div>
+        <div class="filter-box">
+          <label>Sort by:</label>
+          <select id="benchmarkSortSelect" class="custom-select-small">
+            <option value="category">Category Name</option>
+            <option value="avgEngagementRate">Engagement Rate</option>
+            <option value="avgVideoViews">Average Views</option>
+            <option value="avgFollowerCount">Follower Count</option>
+            <option value="avgFollowerGrowth">Growth Rate</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Table Row -->
+      <div class="dashboard-row">
+        <div class="row-full-width">
+          <section class="card">
+            <div class="card-header">
+              <h2><i class="fas fa-table"></i> Category Comparison Table</h2>
+            </div>
+            <div class="table-scroll-container" style="max-height: 600px;">
+              <table id="benchmarkTable" class="insights-table benchmark-market-table">
+                <thead>
+                  <tr>
+                    <th class="text-center" style="width: 50px;">Rank</th>
+                    <th>Business Category</th>
+                    <th class="text-right">Engagement Rate</th>
+                    <th class="text-right">Avg Views</th>
+                    <th class="text-right">Avg Followers</th>
+                    <th class="text-right">Growth Rate</th>
+                    <th class="text-right">Avg Likes</th>
+                    <th class="text-right">Avg Comments</th>
+                    <th class="text-right">Avg Shares</th>
+                  </tr>
+                </thead>
+                <tbody id="benchmarkTableBody">
+                  <!-- Generated by JS -->
+                  <tr>
+                    <td colspan="9" class="text-center">Loading benchmark data...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- Visualizations Row -->
+      <div class="demographics-charts-grid" style="margin-top: 1.25rem;">
+        <!-- Radar Chart -->
+        <section class="card chart-card">
+          <div class="card-header">
+            <h2><i class="fas fa-braille"></i> Multi-Metric Comparison (Top 5)</h2>
+          </div>
+          <div class="chart-container-medium">
+            <canvas id="benchmarkRadarChart"></canvas>
+          </div>
+        </section>
+
+        <!-- Bubble Chart / Positioning -->
+        <section class="card chart-card">
+          <div class="card-header">
+            <h2><i class="fas fa-bullseye"></i> Category Positioning Map</h2>
+          </div>
+          <div class="chart-container-medium">
+            <canvas id="benchmarkBubbleChart"></canvas>
+          </div>
+        </section>
+      </div>
+
+      <!-- Top Performing Cards -->
+      <div class="top-performers-row" style="margin-top: 1.25rem; margin-bottom: 2rem;">
+        <div class="top-performer-card rank-1" id="topCat1">
+          <!-- Rank 1 content -->
+        </div>
+        <div class="top-performer-card rank-2" id="topCat2">
+          <!-- Rank 2 content -->
+        </div>
+        <div class="top-performer-card rank-3" id="topCat3">
+          <!-- Rank 3 content -->
+        </div>
+      </div>
+
+    </div> <!-- End view-benchmarks -->
+
+  </div> <!-- End .container -->
+
+  <!-- Toast Notification -->
+ <div id="tk-toast" class="toast"></div>
+
+  </div>
+
+<div class="pane" id="pane-live">
+  <!-- ═══════════════════════════════════════════════════════════
+     LIVEPULSE PANE — TikTok Livestream Intelligence
+     Tích hợp vào Arko Ecom Intelligence (light theme)
+     ═══════════════════════════════════════════════════════════ -->
+
+<!-- LivePulse Header -->
+<div class="lp-header-bar">
+  <div class="lp-brand">
+    <div class="lp-brand-dot"></div>
+    <div class="lp-brand-name">TIKTOKSHOP <span>ARKOPHARMA</span></div>
+    <div class="lp-brand-sep">/</div>
+    <div class="lp-brand-sub">LIVESTREAM MANAGEMENT</div>
+  </div>
+  <div class="lp-header-mid"></div>
+  <div class="lp-header-r">
+    <div class="lp-date-presets">
+      <button class="lp-dp-btn" data-lppreset="7">7D</button>
+      <button class="lp-dp-btn" data-lppreset="30">30D</button>
+      <button class="lp-dp-btn" data-lppreset="90">3M</button>
+      <button class="lp-dp-btn lp-on" data-lppreset="all">All</button>
+    </div>
+    <div class="lp-date-input" id="lpDatePickerTrigger">
+      <span class="icon">📅</span>
+      <span id="lpDateRangeLabel" style="font-size:10px;">All time</span>
+    </div>
+    <input type="text" id="lpDateRangeInput" style="display:none;" readonly>
+    <div class="lp-lf-wrap">
+      <div class="lp-lf-btn" id="lpLfBtn">
+        <span>📺</span><span id="lpLfBtnLabel">Tất cả Live</span>
+        <span id="lpLfBadge" class="lp-lf-badge" style="display:none;">0</span><span>▾</span>
+      </div>
+      <div class="lp-lf-dropdown" id="lpLfDropdown">
+        <input class="lp-lf-search" type="text" id="lpLfSearch" placeholder="Tìm tên live...">
+        <div class="lp-lf-list" id="lpLfList"></div>
+        <div class="lp-lf-actions">
+          <button class="lp-btn lp-btn-acc" id="lpLfSelectAll" style="font-size:9.5px;padding:4px 8px;">Tất cả</button>
+          <button class="lp-btn" id="lpLfClearAll" style="font-size:9.5px;padding:4px 8px;">Xóa</button>
+          <button class="lp-btn lp-btn-acc" id="lpLfApply" style="font-size:9.5px;padding:4px 8px;margin-left:auto;">Áp dụng</button>
+        </div>
+      </div>
+    </div>
+    <div class="lp-icon-btn" id="lpRefreshBtn" title="Làm mới">↻</div>
+    <div class="lp-export-wrap">
+      <button class="lp-export-btn" id="lpExportBtn"><span>⬇</span> Export</button>
+      <div class="lp-export-menu" id="lpExportMenu">
+        <div class="lp-export-item" id="lpExportCSV">📄 Export CSV</div>
+        <div class="lp-export-item" id="lpExportXLSX">📊 Export Excel</div>
+      </div>
+    </div>
+    <div class="lp-sync-wrap">
+      <div class="lp-sync-dot" id="lpSyncDot"></div>
+      <span id="lpSyncTxt">–</span>
+    </div>
+  </div>
+</div>
+
+<!-- LivePulse Content -->
+<div class="lp-content" id="lpContent">
+
+  <!-- KPI Cards -->
+  <div class="lp-kpi-grid" id="lpKpiGrid"></div>
+
+  <!-- Cost Strip -->
+  <div class="lp-cost-strip" id="lpCostStrip"></div>
+
+  <!-- Funnel + Audience Growth -->
+  <div class="lp-row-2">
+    <div class="lp-panel">
+      <div class="lp-sec-hd">
+        <div class="lp-sec-title"><div class="lp-dot"></div> Phễu Chuyển đổi</div>
+        <span class="lp-sec-meta" id="lpFunnelMeta">Views → 10s Retention → CVR → Đơn hàng</span>
+      </div>
+      <div class="lp-funnel-wrap" id="lpFunnelChart"></div>
+    </div>
+    <div class="lp-panel">
+      <div class="lp-sec-hd">
+        <div class="lp-sec-title"><div class="lp-dot"></div> Audience Growth</div>
+        <span class="lp-sec-meta">Follow Rate · Follows · CPF</span>
+      </div>
+      <div class="lp-aq-grid" id="lpAqGrid"></div>
+    </div>
+  </div>
+
+  <!-- Unified Trend Chart -->
+  <div class="lp-panel">
+    <div class="lp-sec-hd" style="flex-wrap:wrap;gap:8px;">
+      <div class="lp-sec-title"><div class="lp-dot"></div> Xu hướng theo thời gian</div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto;">
+        <div class="lp-chart-tabs" id="lpXaxisTabs">
+          <button class="lp-ct-btn lp-on" data-lpxaxis="date">Ngày</button>
+          <button class="lp-ct-btn" data-lpxaxis="month">Tháng</button>
+          <button class="lp-ct-btn" data-lpxaxis="year">Năm</button>
+        </div>
+        <div class="lp-tm-wrap" id="lpTmWrap">
+          <div class="lp-tm-btn" id="lpTmBtn">
+            <span>📊</span><span id="lpTmBtnLabel">Doanh thu, ROI</span><span>▾</span>
+          </div>
+          <div class="lp-tm-dropdown" id="lpTmDropdown">
+            <div class="lp-tm-list" id="lpTmList"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="lp-chart-wrap lp-h240" style="margin-top:8px;"><canvas id="lpTrendChart"></canvas></div>
+  </div>
+
+  <!-- Cost Efficiency -->
+  <div class="lp-panel">
+    <div class="lp-sec-hd">
+      <div class="lp-sec-title"><div class="lp-dot"></div> Hiệu quả Chi phí</div>
+      <span class="lp-sec-meta" id="lpCostMeta">–</span>
+    </div>
+    <div class="lp-row-2">
+      <div class="lp-chart-wrap lp-h180"><canvas id="lpCpoTrendChart"></canvas></div>
+      <div class="lp-ce-grid" id="lpCeGrid"></div>
+    </div>
+  </div>
+
+  <!-- Khung giờ + DOW -->
+  <div class="lp-row-2-eq">
+    <div class="lp-panel">
+      <div class="lp-sec-hd"><div class="lp-sec-title"><div class="lp-dot"></div> Hiệu suất theo Khung giờ</div></div>
+      <div class="lp-kg-list" id="lpKgList"></div>
+    </div>
+    <div class="lp-panel lp-dow-panel">
+      <div class="lp-sec-hd"><div class="lp-sec-title"><div class="lp-dot"></div> Hiệu suất theo Thứ trong tuần</div></div>
+      <div class="lp-dow-wrap" id="lpDowChart"></div>
+    </div>
+  </div>
+
+  <!-- Heatmap + Duration -->
+  <div class="lp-row-2-eq">
+    <div class="lp-panel">
+      <div class="lp-sec-hd">
+        <div class="lp-sec-title"><div class="lp-dot"></div> Heatmap: Khung giờ × Thứ</div>
+        <span class="lp-sec-meta">Doanh thu tổng hợp</span>
+      </div>
+      <div class="lp-heatmap-wrap"><table class="lp-heatmap-table" id="lpHeatmapTable"></table></div>
+    </div>
+    <div class="lp-panel">
+      <div class="lp-sec-hd">
+        <div class="lp-sec-title"><div class="lp-dot"></div> Phân tích Thời lượng Live</div>
+        <span class="lp-sec-meta">Revenue/session theo độ dài</span>
+      </div>
+      <div class="lp-dur-list" id="lpDurList"></div>
+    </div>
+  </div>
+
+  <!-- Live Name Performance -->
+  <div class="lp-panel">
+    <div class="lp-sec-hd">
+      <div class="lp-sec-title"><div class="lp-dot"></div> So sánh Tên Live</div>
+      <div class="lp-chart-tabs" id="lpLnTabs">
+        <button class="lp-ct-btn lp-on" data-lpln="rev">Doanh thu</button>
+        <button class="lp-ct-btn" data-lpln="revPerSess">Rev/Session</button>
+        <button class="lp-ct-btn" data-lpln="cvr">CVR%</button>
+        <button class="lp-ct-btn" data-lpln="avgViews">Avg Views</button>
+        <button class="lp-ct-btn" data-lpln="cpo">CPO</button>
+      </div>
+    </div>
+    <div class="lp-ln-bars" id="lpLnBars"></div>
+  </div>
+
+  <!-- Scatter + Rev/Min -->
+  <div class="lp-row-2-eq">
+    <div class="lp-panel">
+      <div class="lp-sec-hd">
+        <div class="lp-sec-title"><div class="lp-dot"></div> Scatter: Views vs Doanh thu</div>
+        <span class="lp-sec-meta">Phát hiện phiên nổi bật</span>
+      </div>
+      <div class="lp-scatter-wrap"><canvas id="lpScatterChart"></canvas></div>
+    </div>
+    <div class="lp-panel">
+      <div class="lp-sec-hd">
+        <div class="lp-sec-title"><div class="lp-dot"></div> Doanh thu / Phút Live</div>
+        <span class="lp-sec-meta" id="lpRpmMeta">Hiệu suất thời gian phát sóng</span>
+      </div>
+      <div id="lpRpmChart" style="margin-top:4px;"></div>
+    </div>
+  </div>
+
+  <!-- Hour Breakdown + Weekly Cadence -->
+  <div class="lp-row-2-eq">
+    <div class="lp-panel">
+      <div class="lp-sec-hd">
+        <div class="lp-sec-title"><div class="lp-dot"></div> Phân tích theo Giờ khởi động</div>
+        <span class="lp-sec-meta" id="lpHourMeta">Doanh thu theo giờ bắt đầu live</span>
+      </div>
+      <div class="lp-hour-chart" id="lpHourChart"></div>
+      <div id="lpHourLegend" style="margin-top:6px;"></div>
+    </div>
+    <div class="lp-panel">
+      <div class="lp-sec-hd">
+        <div class="lp-sec-title"><div class="lp-dot"></div> Tần suất Live theo Tuần</div>
+        <span class="lp-sec-meta" id="lpWeeklyMeta">Sessions/tuần · Doanh thu/tuần</span>
+      </div>
+      <div class="lp-wk-chart-wrap"><canvas id="lpWeeklyChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- AI Insights -->
+  <div class="lp-panel">
+    <div class="lp-sec-hd">
+      <div class="lp-sec-title"><div class="lp-dot"></div> Đề xuất tự động</div>
+      <span class="lp-sec-meta">Rule-based analysis</span>
+    </div>
+    <div class="lp-insights-grid" id="lpInsightsGrid"></div>
+  </div>
+
+  <!-- Top Lives Table -->
+  <div class="lp-panel">
+    <div class="lp-sec-hd">
+      <div class="lp-sec-title"><div class="lp-dot"></div> Top Phiên Live</div>
+      <span class="lp-sec-meta" id="lpTableMeta">–</span>
+    </div>
+    <div class="lp-table-scroll">
+      <table class="lp-live-table" id="lpLivesTable">
+        <thead><tr>
+          <th class="lp-td-rank">#</th>
+          <th data-lpcol="liveName">Tên Live <span class="lp-sort-icon"></span></th>
+          <th data-lpcol="launchTime">Ngày <span class="lp-sort-icon"></span></th>
+          <th data-lpcol="durMin">Thời lượng <span class="lp-sort-icon"></span></th>
+          <th>Khung giờ</th>
+          <th data-lpcol="thu">Thứ <span class="lp-sort-icon"></span></th>
+          <th data-lpcol="rev" class="lp-desc">Doanh thu <span class="lp-sort-icon"></span></th>
+          <th data-lpcol="orders">Đơn <span class="lp-sort-icon"></span></th>
+          <th data-lpcol="cost">Chi phí <span class="lp-sort-icon"></span></th>
+          <th data-lpcol="cpo">CPO <span class="lp-sort-icon"></span></th>
+          <th data-lpcol="roi">ROI Tổng <span class="lp-sort-icon"></span></th>
+          <th data-lpcol="roiAds">ROI Ads <span class="lp-sort-icon"></span></th>
+          <th data-lpcol="cvr">CVR% <span class="lp-sort-icon"></span></th>
+          <th data-lpcol="retention">Retention% <span class="lp-sort-icon"></span></th>
+          <th data-lpcol="views">Views <span class="lp-sort-icon"></span></th>
+          <th data-lpcol="revPerMin">Rev/Phút <span class="lp-sort-icon"></span></th>
+        </tr></thead>
+        <tbody id="lpLivesBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div><!-- /lp-content -->
+
+<!-- ── LP TOOLTIPS (fixed position, outside pane) ── -->
+<div class="lp-dow-tooltip" id="lpDowTooltip">
+  <div class="lp-dow-tt-title" id="lpDowTTTitle"></div>
+  <div class="lp-dow-tt-row"><span class="lp-dow-tt-lbl">Doanh thu</span><span class="lp-dow-tt-val" id="lpDowTTRev"></span></div>
+  <div class="lp-dow-tt-row"><span class="lp-dow-tt-lbl">Đơn hàng</span><span class="lp-dow-tt-val" id="lpDowTTOrders"></span></div>
+  <div class="lp-dow-tt-row"><span class="lp-dow-tt-lbl">ROI</span><span class="lp-dow-tt-val" id="lpDowTTROI"></span></div>
+  <div class="lp-dow-tt-row"><span class="lp-dow-tt-lbl">CVR</span><span class="lp-dow-tt-val" id="lpDowTTCVR"></span></div>
+  <div class="lp-dow-tt-row"><span class="lp-dow-tt-lbl">CPO</span><span class="lp-dow-tt-val" id="lpDowTTCPO"></span></div>
+  <div class="lp-dow-tt-row"><span class="lp-dow-tt-lbl">Retention</span><span class="lp-dow-tt-val" id="lpDowTTRet"></span></div>
+</div>
+
+<div class="lp-dow-tooltip" id="lpHourTooltip">
+  <div class="lp-dow-tt-title" id="lpHourTTTitle"></div>
+  <div class="lp-dow-tt-row"><span class="lp-dow-tt-lbl">Doanh thu</span><span class="lp-dow-tt-val" id="lpHourTTRev"></span></div>
+  <div class="lp-dow-tt-row"><span class="lp-dow-tt-lbl">Sessions</span><span class="lp-dow-tt-val" id="lpHourTTSessions"></span></div>
+  <div class="lp-dow-tt-row"><span class="lp-dow-tt-lbl">Đơn hàng</span><span class="lp-dow-tt-val" id="lpHourTTOrders"></span></div>
+  <div class="lp-dow-tt-row"><span class="lp-dow-tt-lbl">CVR</span><span class="lp-dow-tt-val" id="lpHourTTCVR"></span></div>
+  <div class="lp-dow-tt-row"><span class="lp-dow-tt-lbl">Rev / Session</span><span class="lp-dow-tt-val" id="lpHourTTRevSess"></span></div>
+</div>
+
+<div class="lp-dow-tooltip" id="lpCostTooltip">
+  <div class="lp-dow-tt-title" id="lpCostTTTitle"></div>
+  <div class="lp-dow-tt-row"><span class="lp-dow-tt-lbl">Chi phí tổng</span><span class="lp-dow-tt-val" id="lpCostTTTotal"></span></div>
+  <div class="lp-dow-tt-row"><span class="lp-dow-tt-lbl">— Ads</span><span class="lp-dow-tt-val" id="lpCostTTAds"></span></div>
+  <div class="lp-dow-tt-row"><span class="lp-dow-tt-lbl">— Host</span><span class="lp-dow-tt-val" id="lpCostTTHost"></span></div>
+  <div class="lp-dow-tt-row" style="border-top:1px solid var(--b1);margin-top:5px;padding-top:5px;">
+    <span class="lp-dow-tt-lbl">ROI Tổng</span><span class="lp-dow-tt-val" id="lpCostTTROI"></span>
+  </div>
+  <div class="lp-dow-tt-row"><span class="lp-dow-tt-lbl">ROI Ads</span><span class="lp-dow-tt-val" id="lpCostTTROIAds"></span></div>
+</div>
+
+<div id="lp-cellTooltip">
+  <div id="lp-cellTTTitle" style="font-size:11.5px;font-weight:700;color:var(--text);margin-bottom:7px;padding-bottom:6px;border-bottom:1px solid var(--b1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px;"></div>
+  <div style="display:flex;flex-direction:column;gap:5px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:20px;">
+      <span style="font-size:9.5px;color:var(--t3);">Thời lượng (trong kỳ)</span>
+      <span id="lp-cellTTEff" style="font-size:10px;font-family:var(--mono);font-weight:600;color:var(--text);white-space:nowrap;"></span>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:20px;">
+      <span style="font-size:9.5px;color:var(--t3);">Thời lượng thực tế</span>
+      <span id="lp-cellTTFull" style="font-size:10px;font-family:var(--mono);font-weight:600;color:var(--text);white-space:nowrap;"></span>
+    </div>
+    <div id="lp-cellTTLaunchRow" style="display:flex;justify-content:space-between;align-items:center;gap:20px;">
+      <span style="font-size:9.5px;color:var(--t3);">Bắt đầu live</span>
+      <span id="lp-cellTTLaunch" style="font-size:10px;font-family:var(--mono);font-weight:600;color:var(--text);white-space:nowrap;"></span>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ══ FACEBOOK ADS ══ -->
+<div class="pane" id="pane-fbads">
+
+  <!-- Filter bar -->
+  <div class="fstrip" id="fbads-fstrip" style="padding:7px 0;gap:6px;flex-wrap:wrap;margin-bottom:14px;background:transparent;border:none">
+    <div class="chips" id="fbads-chips" style="display:flex;gap:4px;flex-wrap:wrap"></div>
+    <div style="display:flex;align-items:center;gap:6px;margin-left:auto">
+      <input type="date" class="finput" id="fbads-from" onchange="fbAdsApplyFilter()" title="Từ ngày"
+        style="background:var(--card);border:1.5px solid var(--b1);color:var(--text);padding:5px 8px;border-radius:7px;font-size:11px;font-family:var(--font);outline:none;transition:border-color .15s">
+      <span style="color:var(--t3);font-size:11px">→</span>
+      <input type="date" class="finput" id="fbads-to" onchange="fbAdsApplyFilter()" title="Đến ngày"
+        style="background:var(--card);border:1.5px solid var(--b1);color:var(--text);padding:5px 8px;border-radius:7px;font-size:11px;font-family:var(--font);outline:none;transition:border-color .15s">
+      <button class="btn-apply" onclick="fbAdsApplyFilter()" style="padding:5px 14px;font-size:11.5px">Áp dụng</button>
+      <button class="btn-outline" onclick="fbAdsLoadData(true)" style="font-size:11.5px">
+        <svg id="fbads-refIco" class="spin-ico" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        Làm mới
+      </button>
+    </div>
+  </div>
+
+  <!-- Loading state -->
+  <div id="fbads-loading" style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:40vh;gap:14px">
+    <div class="spin-ico spinning" style="width:28px;height:28px;border:2px solid var(--b1);border-top-color:var(--blue);border-radius:50%;animation:spin .7s linear infinite"></div>
+    <div style="font-size:11px;color:var(--t3);font-family:var(--mono)" id="fbads-lt">Đang kết nối dữ liệu...</div>
+  </div>
+
+  <!-- Error -->
+  <div id="fbads-errbox" style="display:none;margin:14px 0;padding:14px;border:1.5px solid var(--rose);border-radius:var(--r);color:var(--rose);font-size:11.5px;background:var(--rose-l)"></div>
+
+  <!-- Dashboard content -->
+  <div id="fbads-dashboard" style="display:none">
+
+    <!-- KPIs -->
+    <div class="sec-hdr"><span class="sec-title">Tổng quan</span><div class="sec-line"></div><span class="cc-tag" id="fbads-kpi-period">—</span></div>
+    <div class="kpi-grid" id="fbads-kgrid" style="margin-bottom:14px"></div>
+
+    <!-- Funnel + Efficiency -->
+    <div class="sec-hdr"><span class="sec-title">Funnel &amp; Efficiency</span><div class="sec-line"></div></div>
+    <div class="g2" style="margin-bottom:12px">
+      <div class="cc">
+        <div class="cc-head"><span class="cc-title">Marketing Funnel</span></div>
+        <div id="fbads-funnel-wrap"></div>
+      </div>
+      <div class="cc">
+        <div class="cc-head"><span class="cc-title">Efficiency per campaign (CPC · CPL · ROAS)</span></div>
+        <div class="cw h280"><canvas id="fbads-effChart"></canvas></div>
+      </div>
+    </div>
+
+    <!-- Trend -->
+    <div class="sec-hdr">
+      <span class="sec-title">Xu hướng</span>
+      <div class="sec-line"></div>
+      <div style="display:flex;gap:3px" id="fbads-trend-tabs">
+        <button class="time-btn on" data-m="spend"  onclick="fbAdsSwitchTrend(this)">Chi tiêu</button>
+        <button class="time-btn"    data-m="impr"   onclick="fbAdsSwitchTrend(this)">Impressions</button>
+        <button class="time-btn"    data-m="clicks" onclick="fbAdsSwitchTrend(this)">Clicks</button>
+        <button class="time-btn"    data-m="leads"  onclick="fbAdsSwitchTrend(this)">Leads</button>
+      </div>
+    </div>
+    <div class="cc" style="margin-bottom:12px">
+      <div class="cw h220"><canvas id="fbads-trendChart"></canvas></div>
+    </div>
+
+    <!-- Creative -->
+    <div class="sec-hdr"><span class="sec-title">Creative Performance</span><div class="sec-line"></div><span class="cc-tag">Adset · CTR · CPL · Frequency</span></div>
+    <div class="g2" style="margin-bottom:12px">
+      <div class="cc">
+        <div class="cc-head"><span class="cc-title">CTR vs Frequency (bubble = spend)</span></div>
+        <div class="cw h280"><canvas id="fbads-creativeChart"></canvas></div>
+      </div>
+      <div class="cc">
+        <div class="cc-head"><span class="cc-title">Chi tiết adset</span><span class="cc-export" onclick="exportTbl('fbads-creative-tbody','fbads-creative')">↓ CSV</span></div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr>
+              <th>Adset</th><th class="tr">Spend</th><th class="tr">CTR</th>
+              <th class="tr">Freq</th><th class="tr">Leads</th><th class="tr">Msgs</th>
+            </tr></thead>
+            <tbody id="fbads-creative-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Ad Fatigue -->
+    <div class="sec-hdr"><span class="sec-title">Ad Fatigue</span><div class="sec-line"></div><span class="cc-tag">Frequency vs CTR</span></div>
+    <div class="g2" style="margin-bottom:12px">
+      <div class="cc">
+        <div class="cc-head"><span class="cc-title">CTR trung bình theo Frequency bucket</span></div>
+        <div class="cw h230"><canvas id="fbads-fatigueChart"></canvas></div>
+      </div>
+      <div class="cc">
+        <div class="cc-head"><span class="cc-title">Phân bổ chi tiêu theo Frequency</span></div>
+        <div class="cw h230"><canvas id="fbads-fatigueSpendChart"></canvas></div>
+      </div>
+    </div>
+
+    <!-- Time Analysis -->
+    <div class="sec-hdr"><span class="sec-title">Phân tích thời gian</span><div class="sec-line"></div></div>
+    <div class="g2" style="margin-bottom:12px">
+      <div class="cc">
+        <div class="cc-head">
+          <span class="cc-title">Day of week</span>
+          <div style="display:flex;gap:3px" id="fbads-dow-tog">
+            <button class="time-btn on" data-f="avgSpend" onclick="fbAdsSwitchDow(this)">Spend</button>
+            <button class="time-btn"    data-f="ctr"      onclick="fbAdsSwitchDow(this)">CTR</button>
+            <button class="time-btn"    data-f="cpm"      onclick="fbAdsSwitchDow(this)">CPM</button>
+          </div>
+        </div>
+        <div class="cw h210"><canvas id="fbads-dowChart"></canvas></div>
+      </div>
+      <div class="cc">
+        <div class="cc-head">
+          <span class="cc-title">Hour of day</span>
+          <div style="display:flex;gap:3px" id="fbads-hod-tog">
+            <button class="time-btn on" data-f="spend" onclick="fbAdsSwitchHod(this)">Spend</button>
+            <button class="time-btn"    data-f="ctr"   onclick="fbAdsSwitchHod(this)">CTR</button>
+            <button class="time-btn"    data-f="cpm"   onclick="fbAdsSwitchHod(this)">CPM</button>
+          </div>
+        </div>
+        <div class="cw h210"><canvas id="fbads-hodChart"></canvas></div>
+      </div>
+    </div>
+
+    <!-- Heatmap -->
+    <div class="sec-hdr">
+      <span class="sec-title">Heatmap Performance</span>
+      <div class="sec-line"></div>
+      <div style="display:flex;gap:3px" id="fbads-heat-tog">
+        <button class="time-btn on" data-m="spend" onclick="fbAdsSwitchHeat(this)">Spend</button>
+        <button class="time-btn"    data-m="ctr"   onclick="fbAdsSwitchHeat(this)">CTR</button>
+        <button class="time-btn"    data-m="cpm"   onclick="fbAdsSwitchHeat(this)">CPM</button>
+      </div>
+    </div>
+    <div class="cc" style="margin-bottom:12px">
+      <div class="cc-head"><span class="cc-title" id="fbads-heat-title">Chi tiêu theo giờ &amp; ngày trong tuần</span></div>
+      <div id="fbads-heatmap-container" style="overflow-x:auto;padding:4px 0"></div>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:10px;color:var(--t3);font-family:var(--mono)">
+        <span>Thấp</span>
+        <div id="fbads-heat-legend" style="display:flex;gap:2px"></div>
+        <span>Cao</span>
+      </div>
+    </div>
+
+    <!-- Campaigns -->
+    <div class="sec-hdr"><span class="sec-title">Campaigns</span><div class="sec-line"></div><span class="cc-tag">Top 10</span></div>
+    <div class="g2" style="margin-bottom:12px">
+      <div class="cc">
+        <div class="cc-head"><span class="cc-title">Chi tiêu (M VND)</span></div>
+        <div class="cw h270"><canvas id="fbads-campChart"></canvas></div>
+      </div>
+      <div class="cc">
+        <div class="cc-head"><span class="cc-title">Chi tiết</span><span class="cc-export" onclick="exportTbl('fbads-camp-tbody','fbads-campaigns')">↓ CSV</span></div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr>
+              <th>Campaign</th><th class="tr">Spend</th><th class="tr">CTR</th>
+              <th class="tr">Leads</th><th class="tr">Msgs</th>
+            </tr></thead>
+            <tbody id="fbads-camp-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Demographics + Location -->
+    <div class="sec-hdr"><span class="sec-title">Nhân khẩu &amp; Địa lý</span><div class="sec-line"></div></div>
+    <div class="g3" style="margin-bottom:12px">
+      <div class="cc">
+        <div class="cc-head"><span class="cc-title">Chi tiêu &amp; CTR theo tuổi</span></div>
+        <div class="cw h220"><canvas id="fbads-ageChart"></canvas></div>
+      </div>
+      <div class="cc">
+        <div class="cc-head"><span class="cc-title">Giới tính</span></div>
+        <div class="cw h170"><canvas id="fbads-genChart"></canvas></div>
+        <div id="fbads-gen-leg" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;font-size:10.5px;color:var(--t2)"></div>
+      </div>
+      <div class="cc">
+        <div class="cc-head"><span class="cc-title">Top tỉnh thành</span></div>
+        <div class="cw h220"><canvas id="fbads-regionChart"></canvas></div>
+      </div>
+    </div>
+
+    <!-- Devices + Platforms -->
+    <div class="sec-hdr"><span class="sec-title">Thiết bị &amp; Platform</span><div class="sec-line"></div></div>
+    <div class="g2" style="margin-bottom:14px">
+      <div class="cc">
+        <div class="cc-head"><span class="cc-title">Thiết bị — Impressions &amp; CTR</span></div>
+        <div class="cw h220"><canvas id="fbads-devChart"></canvas></div>
+      </div>
+      <div class="cc">
+        <div class="cc-head"><span class="cc-title">Platform</span></div>
+        <div class="cw h170"><canvas id="fbads-platChart"></canvas></div>
+        <div id="fbads-plat-leg" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;font-size:10.5px;color:var(--t2)"></div>
+      </div>
+    </div>
+
+  </div><!-- /fbads-dashboard -->
+</div><!-- /pane-fbads -->
+
+<!-- ══ TIKTOK GMV MAX DASHBOARD ══ -->
+<div class="pane" id="pane-gmvmax">
+ 
+  <!-- ── TOP FILTER BAR ── -->
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;padding:8px 0">
+ 
+    <!-- Brand badge -->
+    <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+      <div style="width:8px;height:8px;border-radius:50%;background:#FE2C55;box-shadow:0 0 8px rgba(254,44,85,.5);animation:pulse 2.5s infinite"></div>
+      <span style="font-size:14px;font-weight:800;letter-spacing:-.4px">GMV<span style="color:#FE2C55">Max</span></span>
+      <span style="color:var(--t4);font-size:16px">/</span>
+      <span style="font-size:10px;color:var(--t3);font-family:var(--font)">TikTok Ads Intelligence</span>
+    </div>
+ 
+    <div style="flex:1"></div>
+ 
+    <!-- Channel type filter -->
+    <div class="bgrp" id="gmv-type-grp">
+      <button class="fbtn on" data-gmvtype="all">🛒 Tất cả</button>
+      <button class="fbtn" data-gmvtype="product">📦 Product</button>
+      <button class="fbtn" data-gmvtype="live">🎥 Live</button>
+    </div>
+ 
+    <!-- Date range -->
+    <div class="bgrp" id="gmv-preset-grp">
+      <button class="fbtn" data-gmvpreset="7">7N</button>
+      <button class="fbtn on" data-gmvpreset="30">30N</button>
+      <button class="fbtn" data-gmvpreset="90">3T</button>
+      <button class="fbtn" data-gmvpreset="all">Tất cả</button>
+    </div>
+ 
+    <input type="date" id="gmv-from" style="background:var(--card);border:1.5px solid var(--b1);color:var(--text);padding:5px 8px;border-radius:7px;font-size:11px;font-family:var(--font)">
+    <span style="color:var(--t3);font-size:11px">→</span>
+    <input type="date" id="gmv-to" style="background:var(--card);border:1.5px solid var(--b1);color:var(--text);padding:5px 8px;border-radius:7px;font-size:11px;font-family:var(--font)">
+    <button class="btn-apply" onclick="gmvApplyDate()" style="padding:5px 14px;font-size:11.5px">Áp dụng</button>
+ 
+    <!-- Refresh -->
+    <button class="btn-outline" id="gmv-refBtn" onclick="gmvLoadData(true)" style="display:flex;align-items:center;gap:5px;padding:5px 10px">
+      <svg id="gmv-refIco" class="spin-ico" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      Làm mới
+    </button>
+ 
+    <!-- Sync status -->
+    <div style="display:flex;align-items:center;gap:5px">
+      <div class="sync-dot" id="gmv-syncDot"></div>
+      <span id="gmv-syncTxt" style="font-size:9.5px;color:var(--t3);font-family:var(--font)">Chưa tải</span>
+    </div>
+  </div>
+ 
+  <!-- ── ERROR BOX ── -->
+  <div id="gmv-errbox" style="display:none;padding:12px 16px;border:1.5px solid var(--rose);border-radius:var(--r);color:var(--rose);background:var(--rose-l);font-size:11.5px;margin-bottom:12px"></div>
+ 
+  <!-- ── LOADING SKELETON ── -->
+  <div id="gmv-loading" style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:40vh;gap:14px">
+    <div style="width:28px;height:28px;border:2px solid var(--b1);border-top-color:#FE2C55;border-radius:50%;animation:spin .7s linear infinite"></div>
+    <div style="font-size:11px;color:var(--t3);font-family:var(--mono)" id="gmv-lt">Đang kết nối dữ liệu TikTok GMV Max...</div>
+  </div>
+ 
+  <!-- ══ DASHBOARD CONTENT (ẩn cho đến khi load xong) ══ -->
+  <div id="gmv-dashboard" style="display:none">
+ 
+    <!-- ── SECTION 1: KPI CARDS ── -->
+    <div class="sec-hdr">
+      <span class="sec-title">📊 Tổng quan hiệu suất</span>
+      <div class="sec-line"></div>
+      <span class="cc-tag" id="gmv-period-tag">—</span>
+    </div>
+    <div class="kpi-grid" id="gmv-kpi-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:14px"></div>
+ 
+    <!-- ── SECTION 2: PHÂN BỔ PRODUCT vs LIVE ── -->
+    <div class="sec-hdr">
+      <span class="sec-title">🥧 Tỷ trọng & Phân bổ chi phí</span>
+      <div class="sec-line"></div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:14px">
+ 
+      <!-- Donut: Cost split -->
+      <div class="cc" style="display:flex;flex-direction:column">
+        <div class="cc-head">
+          <span class="cc-title">Chi phí Ads</span>
+          <span class="cc-tag">Live vs Product</span>
+        </div>
+        <div class="cw h200" style="flex:1"><canvas id="gmv-donut-cost"></canvas></div>
+      </div>
+ 
+      <!-- Donut: Revenue split -->
+      <div class="cc" style="display:flex;flex-direction:column">
+        <div class="cc-head">
+          <span class="cc-title">Doanh thu GMV</span>
+          <span class="cc-tag">Live vs Product</span>
+        </div>
+        <div class="cw h200" style="flex:1"><canvas id="gmv-donut-rev"></canvas></div>
+      </div>
+ 
+      <!-- Donut: Orders split -->
+      <div class="cc" style="display:flex;flex-direction:column">
+        <div class="cc-head">
+          <span class="cc-title">Đơn hàng</span>
+          <span class="cc-tag">Live vs Product</span>
+        </div>
+        <div class="cw h200" style="flex:1"><canvas id="gmv-donut-orders"></canvas></div>
+      </div>
+    </div>
+ 
+    <!-- ── SECTION 3: TREND CHART ── -->
+    <div class="sec-hdr">
+      <span class="sec-title">📈 Xu hướng theo ngày</span>
+      <div class="sec-line"></div>
+      <div style="display:flex;gap:3px" id="gmv-trend-tabs">
+        <button class="time-btn on" data-gmvview="cost"    onclick="gmvSwitchTrend(this)">Chi phí</button>
+        <button class="time-btn"    data-gmvview="revenue" onclick="gmvSwitchTrend(this)">Doanh thu</button>
+        <button class="time-btn"    data-gmvview="orders"  onclick="gmvSwitchTrend(this)">Đơn hàng</button>
+        <button class="time-btn"    data-gmvview="roi"     onclick="gmvSwitchTrend(this)">ROI</button>
+      </div>
+    </div>
+    <div class="cc" style="margin-bottom:12px">
+      <div class="cw h260"><canvas id="gmv-trend-chart"></canvas></div>
+    </div>
+ 
+    <!-- ── SECTION 4: MONTHLY OVERVIEW ── -->
+    <div class="sec-hdr">
+      <span class="sec-title">📅 Tổng hợp theo tháng</span>
+      <div class="sec-line"></div>
+      <span class="cc-tag" id="gmv-monthly-meta">—</span>
+    </div>
+    <div style="display:grid;grid-template-columns:2fr 1fr;gap:10px;margin-bottom:14px">
+ 
+      <!-- Stacked bar: Cost + Revenue by month -->
+      <div class="cc">
+        <div class="cc-head">
+          <span class="cc-title">Chi phí & Doanh thu theo tháng</span>
+          <span class="cc-export" onclick="exportChart('gmv-monthly-chart','gmv-monthly')">↓ PNG</span>
+        </div>
+        <div class="cw h260"><canvas id="gmv-monthly-chart"></canvas></div>
+      </div>
+ 
+      <!-- ROI by month -->
+      <div class="cc">
+        <div class="cc-head">
+          <span class="cc-title">ROI theo tháng</span>
+          <span class="cc-tag">Doanh thu / Chi phí</span>
+        </div>
+        <div class="cw h260"><canvas id="gmv-roi-chart"></canvas></div>
+      </div>
+    </div>
+ 
+    <!-- ── SECTION 5: CAMPAIGN PERFORMANCE TABLE ── -->
+    <div class="sec-hdr">
+      <span class="sec-title">🏆 Hiệu suất chiến dịch</span>
+      <div class="sec-line"></div>
+      <div class="tab-bar" style="margin-bottom:0;padding:2px">
+        <button class="tab-btn on" id="gmv-tab-product" onclick="gmvSwitchCampTab('product',this)">📦 Product</button>
+        <button class="tab-btn" id="gmv-tab-live" onclick="gmvSwitchCampTab('live',this)">🎥 Live</button>
+      </div>
+      <span class="cc-export" onclick="exportTbl('gmv-camp-tbody','gmv-campaigns')" style="margin-left:8px">↓ CSV</span>
+    </div>
+    <div class="cc" style="margin-bottom:12px">
+      <div class="tbl-toolbar">
+        <input class="tbl-search" id="gmv-camp-search" placeholder="🔍 Tìm tên campaign..." oninput="filterTable('gmv-camp-tbody',this.value)" style="max-width:300px">
+        <span id="gmv-camp-count" style="font-size:10px;color:var(--t3);font-family:var(--mono)">— campaigns</span>
+      </div>
+      <div class="tbl-wrap" style="max-height:400px">
+        <table id="gmv-camp-table">
+          <thead>
+            <tr>
+              <th style="width:28px">#</th>
+              <th onclick="sortTable('gmv-camp-table',1)">Tên Campaign ↕</th>
+              <th onclick="sortTable('gmv-camp-table',2)">Loại</th>
+              <th onclick="sortTable('gmv-camp-table',3)">Trạng thái</th>
+              <th class="tr" onclick="sortTable('gmv-camp-table',4)">Chi phí ↕</th>
+              <th class="tr" onclick="sortTable('gmv-camp-table',5)">Doanh thu ↕</th>
+              <th class="tr" onclick="sortTable('gmv-camp-table',6)">Đơn hàng ↕</th>
+              <th class="tr" onclick="sortTable('gmv-camp-table',7)">ROI ↕</th>
+              <th class="tr" onclick="sortTable('gmv-camp-table',8)">CPO ↕</th>
+              <th style="min-width:80px">Tỷ trọng</th>
+            </tr>
+          </thead>
+          <tbody id="gmv-camp-tbody">
+            <tr><td colspan="10" style="text-align:center;padding:28px;color:var(--t3)">Đang tải...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+ 
+    <!-- ── SECTION 6: PRODUCT PERFORMANCE ── -->
+    <div class="sec-hdr">
+      <span class="sec-title">🛍️ Hiệu suất sản phẩm (Product GMV Max)</span>
+      <div class="sec-line"></div>
+      <span class="cc-export" onclick="exportTbl('gmv-prod-tbody','gmv-products')">↓ CSV</span>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">
+ 
+      <!-- Top product bar -->
+      <div class="cc">
+        <div class="cc-head">
+          <span class="cc-title">Top sản phẩm — Doanh thu</span>
+          <span class="cc-export" onclick="exportChart('gmv-prod-chart','gmv-top-products')">↓ PNG</span>
+        </div>
+        <div class="cw h280"><canvas id="gmv-prod-chart"></canvas></div>
+      </div>
+ 
+      <!-- ROI by product -->
+      <div class="cc">
+        <div class="cc-head">
+          <span class="cc-title">ROI theo sản phẩm</span>
+          <span class="cc-tag">Doanh thu / Chi phí</span>
+        </div>
+        <div class="cw h280"><canvas id="gmv-prod-roi-chart"></canvas></div>
+      </div>
+    </div>
+ 
+    <!-- Product detail table -->
+    <div class="cc" style="margin-bottom:14px">
+      <div class="cc-head">
+        <span class="cc-title">Bảng chi tiết sản phẩm</span>
+        <div class="cc-meta">
+          <span class="cc-export" onclick="exportTbl('gmv-prod-tbody','gmv-products')">↓ CSV</span>
+        </div>
+      </div>
+      <div class="tbl-toolbar">
+        <input class="tbl-search" placeholder="🔍 Tìm sản phẩm..." oninput="filterTable('gmv-prod-tbody',this.value)">
+      </div>
+      <div class="tbl-wrap" style="max-height:380px">
+        <table id="gmv-prod-table">
+          <thead>
+            <tr>
+              <th style="width:28px">#</th>
+              <th onclick="sortTable('gmv-prod-table',1)">Tên sản phẩm ↕</th>
+              <th onclick="sortTable('gmv-prod-table',2)">Campaign</th>
+              <th class="tr" onclick="sortTable('gmv-prod-table',3)">Chi phí ↕</th>
+              <th class="tr" onclick="sortTable('gmv-prod-table',4)">Doanh thu ↕</th>
+              <th class="tr" onclick="sortTable('gmv-prod-table',5)">Đơn hàng ↕</th>
+              <th class="tr" onclick="sortTable('gmv-prod-table',6)">ROI ↕</th>
+              <th class="tr" onclick="sortTable('gmv-prod-table',7)">CPO ↕</th>
+              <th style="min-width:80px">Tỷ trọng</th>
+            </tr>
+          </thead>
+          <tbody id="gmv-prod-tbody">
+            <tr><td colspan="9" style="text-align:center;padding:24px;color:var(--t3)">Đang tải...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+ 
+    <!-- ── SECTION 7: LIVE PERFORMANCE ── -->
+    <div class="sec-hdr">
+      <span class="sec-title">🎥 Hiệu suất Live GMV Max</span>
+      <div class="sec-line"></div>
+      <span class="cc-export" onclick="exportTbl('gmv-live-tbody','gmv-live')">↓ CSV</span>
+    </div>
+ 
+    <!-- Live KPI mini row -->
+    <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:12px" id="gmv-live-kpis"></div>
+ 
+    <!-- Live by day of week -->
+    <div style="display:grid;grid-template-columns:2fr 1fr;gap:10px;margin-bottom:14px">
+      <div class="cc">
+        <div class="cc-head">
+          <span class="cc-title">Hiệu suất Live theo thứ trong tuần</span>
+          <span class="cc-export" onclick="exportChart('gmv-dow-chart','gmv-live-dow')">↓ PNG</span>
+        </div>
+        <div class="cw h240"><canvas id="gmv-dow-chart"></canvas></div>
+      </div>
+      <div class="cc">
+        <div class="cc-head">
+          <span class="cc-title">ROI theo ngày trong tuần</span>
+        </div>
+        <div class="cw h240"><canvas id="gmv-dow-roi-chart"></canvas></div>
+      </div>
+    </div>
+ 
+    <!-- Live sessions table -->
+    <div class="cc" style="margin-bottom:14px">
+      <div class="cc-head">
+        <span class="cc-title">Bảng chi tiết Live sessions</span>
+        <div class="cc-meta">
+          <span class="cc-export" onclick="exportTbl('gmv-live-tbody','gmv-live-sessions')">↓ CSV</span>
+        </div>
+      </div>
+      <div class="tbl-toolbar">
+        <input class="tbl-search" placeholder="🔍 Tìm tên live..." oninput="filterTable('gmv-live-tbody',this.value)">
+      </div>
+      <div class="tbl-wrap" style="max-height:380px">
+        <table id="gmv-live-table">
+          <thead>
+            <tr>
+              <th style="width:28px">#</th>
+              <th onclick="sortTable('gmv-live-table',1)">Tên Live ↕</th>
+              <th onclick="sortTable('gmv-live-table',2)">Ngày ↕</th>
+              <th onclick="sortTable('gmv-live-table',3)">Thứ</th>
+              <th onclick="sortTable('gmv-live-table',4)">Khung giờ</th>
+              <th class="tr" onclick="sortTable('gmv-live-table',5)">Chi phí ↕</th>
+              <th class="tr" onclick="sortTable('gmv-live-table',6)">Doanh thu ↕</th>
+              <th class="tr" onclick="sortTable('gmv-live-table',7)">Đơn ↕</th>
+              <th class="tr" onclick="sortTable('gmv-live-table',8)">ROI ↕</th>
+              <th class="tr" onclick="sortTable('gmv-live-table',9)">Views ↕</th>
+            </tr>
+          </thead>
+          <tbody id="gmv-live-tbody">
+            <tr><td colspan="10" style="text-align:center;padding:24px;color:var(--t3)">Đang tải...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+ 
+    <!-- ── SECTION 8: AI INSIGHTS ── -->
+    <div class="sec-hdr">
+      <span class="sec-title">🔮 Insights & Đề xuất tối ưu</span>
+      <div class="sec-line"></div>
+      <span class="cc-tag">Auto-analysis</span>
+    </div>
+    <div class="insights-grid" id="gmv-insights" style="margin-bottom:14px"></div>
+ 
+  </div><!-- /gmv-dashboard -->
+</div><!-- /pane-gmvmax -->
+
+<div class="pane" id="pane-shopeeads">
+ 
+  <!-- ── TOP FILTER BAR ────────────────────── -->
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;padding:8px 0;border-bottom:1px solid var(--b1)">
+ 
+    <!-- Brand badge -->
+    <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+      <div style="width:8px;height:8px;border-radius:50%;background:var(--sp);box-shadow:0 0 8px rgba(238,77,45,.5);animation:pulse 2.5s infinite"></div>
+      <span style="font-size:14px;font-weight:800;letter-spacing:-.4px">Shopee<span style="color:var(--sp)">Ads</span></span>
+      <span style="color:var(--t4);font-size:16px">/</span>
+      <span style="font-size:10px;color:var(--t3);font-family:var(--font)">CPC Performance Intelligence</span>
+    </div>
+ 
+    <div style="flex:1"></div>
+ 
+    <!-- Period presets -->
+    <div class="bgrp" id="spads-preset-grp">
+      <button class="fbtn" data-sppreset="7">7N</button>
+      <button class="fbtn on" data-sppreset="30">30N</button>
+      <button class="fbtn" data-sppreset="90">3T</button>
+      <button class="fbtn" data-sppreset="all">Tất cả</button>
+    </div>
+ 
+    <!-- Date pickers -->
+    <input type="date" id="spads-from" style="background:var(--card);border:1.5px solid var(--b1);color:var(--text);padding:5px 8px;border-radius:7px;font-size:11px;font-family:var(--font)">
+    <span style="color:var(--t3);font-size:11px">→</span>
+    <input type="date" id="spads-to"   style="background:var(--card);border:1.5px solid var(--b1);color:var(--text);padding:5px 8px;border-radius:7px;font-size:11px;font-family:var(--font)">
+    <button class="btn-apply" onclick="spadsApplyDate()" style="padding:5px 14px;font-size:11.5px">Áp dụng</button>
+ 
+    <!-- Refresh -->
+    <button class="btn-outline" id="spads-refBtn" onclick="spadsLoadData(true)" style="display:flex;align-items:center;gap:5px;padding:5px 10px">
+      <svg id="spads-refIco" class="spin-ico" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      Làm mới
+    </button>
+ 
+    <!-- Sync status -->
+    <div style="display:flex;align-items:center;gap:5px">
+      <div class="sync-dot" id="spads-syncDot"></div>
+      <span id="spads-syncTxt" style="font-size:9.5px;color:var(--t3);font-family:var(--font)">Chưa tải</span>
+    </div>
+  </div>
+ 
+  <!-- ── ERROR BOX ── -->
+  <div id="spads-errbox" style="display:none;padding:12px 16px;border:1.5px solid var(--rose);border-radius:var(--r);color:var(--rose);background:var(--rose-l);font-size:11.5px;margin-bottom:12px"></div>
+ 
+  <!-- ── LOADING ── -->
+  <div id="spads-loading" style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:40vh;gap:14px">
+    <div style="width:28px;height:28px;border:2px solid var(--b1);border-top-color:var(--sp);border-radius:50%;animation:spin .7s linear infinite"></div>
+    <div style="font-size:11px;color:var(--t3);font-family:var(--mono)" id="spads-lt">Đang kết nối dữ liệu Shopee Ads...</div>
+  </div>
+ 
+  <!-- ══ DASHBOARD (ẩn cho đến khi load xong) ══ -->
+  <div id="spads-dashboard" style="display:none">
+ 
+    <!-- ── SECTION 1: KPI CARDS ── -->
+    <div class="sec-hdr">
+      <span class="sec-title">📊 Tổng quan hiệu suất</span>
+      <div class="sec-line"></div>
+      <span class="cc-tag" id="spads-period-tag">—</span>
+    </div>
+    <div class="kpi-grid" id="spads-kpi-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:14px"></div>
+ 
+    <!-- ── SECTION 2: TREND CHART (Spend · GMV · ROAS) ── -->
+    <div class="sec-hdr">
+      <span class="sec-title">📈 Xu hướng hiệu suất theo tháng</span>
+      <div class="sec-line"></div>
+      <div style="display:flex;gap:3px" id="spads-trend-tabs">
+        <button class="time-btn on" data-spview="expense"    onclick="spadsSwitchTrend(this)">Chi phí</button>
+        <button class="time-btn"    data-spview="broadGmv"   onclick="spadsSwitchTrend(this)">Broad GMV</button>
+        <button class="time-btn"    data-spview="roas"        onclick="spadsSwitchTrend(this)">ROAS</button>
+        <button class="time-btn"    data-spview="ctr"         onclick="spadsSwitchTrend(this)">CTR</button>
+        <button class="time-btn"    data-spview="orders"      onclick="spadsSwitchTrend(this)">Đơn hàng</button>
+      </div>
+      <span class="cc-export" onclick="exportChart('spads-trend-canvas','shopeeads-trend')" style="margin-left:8px">↓ PNG</span>
+    </div>
+    <div class="cc" style="margin-bottom:12px">
+      <div class="cc-head">
+        <span class="cc-title" id="spads-trend-title">Chi phí Ads · Broad GMV · ROAS theo tháng</span>
+        <div class="cc-meta">
+          <div class="time-toggle" id="spads-gran-toggle">
+            <button class="time-btn on" data-spgran="month" onclick="spadsSwithGran('month',this)">Tháng</button>
+            <button class="time-btn"    data-spgran="day"   onclick="spadsSwithGran('day',this)">Ngày</button>
+          </div>
+        </div>
+      </div>
+      <div class="cw h300"><canvas id="spads-trend-canvas"></canvas></div>
+    </div>
+ 
+    <!-- ── SECTION 3: HEATMAP THEO GIỜ & NGÀY ── -->
+    <div class="sec-hdr">
+      <span class="sec-title">⏰ Heatmap hiệu suất theo giờ & ngày</span>
+      <div class="sec-line"></div>
+      <div style="display:flex;gap:3px" id="spads-heat-tog">
+        <button class="time-btn on" data-spheat="expense" onclick="spadsSwithHeat(this)">Chi phí</button>
+        <button class="time-btn"    data-spheat="orders"  onclick="spadsSwithHeat(this)">Đơn hàng</button>
+        <button class="time-btn"    data-spheat="gmv"     onclick="spadsSwithHeat(this)">Broad GMV</button>
+      </div>
+    </div>
+    <div class="g2" style="margin-bottom:14px">
+      <!-- Heatmap 24h × 7 ngày -->
+      <div class="cc" style="overflow:auto">
+        <div class="cc-head">
+          <span class="cc-title">🔥 Heatmap giờ × thứ</span>
+          <span class="cc-tag" id="spads-heatmap-meta">—</span>
+        </div>
+        <div id="spads-heatmap-wrap" style="overflow-x:auto;margin-top:4px"></div>
+        <div style="display:flex;align-items:center;gap:6px;margin-top:8px;font-size:10px;color:var(--t3);font-family:var(--mono)">
+          <span>Thấp</span>
+          <div id="spads-heat-legend" style="display:flex;gap:2px"></div>
+          <span>Cao</span>
+        </div>
+      </div>
+      <!-- Bar chart giờ cao điểm -->
+      <div class="cc">
+        <div class="cc-head">
+          <span class="cc-title">📊 Chi phí & Đơn hàng theo giờ</span>
+          <span class="cc-export" onclick="exportChart('spads-hour-canvas','shopeeads-hourly')">↓ PNG</span>
+        </div>
+        <div class="cw h290"><canvas id="spads-hour-canvas"></canvas></div>
+      </div>
+    </div>
+ 
+    <!-- Ngày trong tuần -->
+    <div class="sec-hdr">
+      <span class="sec-title">📅 Hiệu suất theo thứ trong tuần</span>
+      <div class="sec-line"></div>
+    </div>
+    <div class="g2" style="margin-bottom:14px">
+      <div class="cc">
+        <div class="cc-head">
+          <span class="cc-title">Chi phí & Đơn hàng theo thứ</span>
+          <span class="cc-export" onclick="exportChart('spads-dow-canvas','shopeeads-dow')">↓ PNG</span>
+        </div>
+        <div class="cw h230"><canvas id="spads-dow-canvas"></canvas></div>
+      </div>
+      <div class="cc">
+        <div class="cc-head">
+          <span class="cc-title">ROAS theo thứ trong tuần</span>
+          <span class="cc-export" onclick="exportChart('spads-dow-roas-canvas','shopeeads-dow-roas')">↓ PNG</span>
+        </div>
+        <div class="cw h230"><canvas id="spads-dow-roas-canvas"></canvas></div>
+      </div>
+    </div>
+ 
+    <!-- ── SECTION 4: TOP SẢN PHẨM ── -->
+    <div class="sec-hdr">
+      <span class="sec-title">🏆 Hiệu suất sản phẩm</span>
+      <div class="sec-line"></div>
+      <div class="tab-bar" style="margin-bottom:0;padding:2px">
+        <button class="tab-btn on" id="spads-tab-gmv"   onclick="spadsSwitchProdTab('gmv',this)">📦 Theo GMV</button>
+        <button class="tab-btn"    id="spads-tab-roas"  onclick="spadsSwitchProdTab('roas',this)">🚀 Theo ROAS</button>
+        <button class="tab-btn"    id="spads-tab-waste" onclick="spadsSwitchProdTab('waste',this)">⚠️ Cần tối ưu</button>
+      </div>
+      <span class="cc-export" onclick="exportTbl('spads-prod-tbody','shopeeads-products')" style="margin-left:8px">↓ CSV</span>
+    </div>
+ 
+    <!-- Product bar chart -->
+    <div class="g2" style="margin-bottom:12px">
+      <div class="cc">
+        <div class="cc-head">
+          <span class="cc-title" id="spads-prod-chart-title">Top 10 Sản phẩm — Broad GMV</span>
+          <span class="cc-export" onclick="exportChart('spads-prod-canvas','shopeeads-top-products')">↓ PNG</span>
+        </div>
+        <div class="cw h300"><canvas id="spads-prod-canvas"></canvas></div>
+      </div>
+      <div class="cc">
+        <div class="cc-head">
+          <span class="cc-title">ROAS theo sản phẩm</span>
+          <span class="cc-tag">min 5 đơn</span>
+        </div>
+        <div class="cw h300"><canvas id="spads-prod-roas-canvas"></canvas></div>
+      </div>
+    </div>
+ 
+    <!-- Product table -->
+    <div class="cc" style="margin-bottom:14px">
+      <div class="cc-head">
+        <span class="cc-title">Bảng chi tiết sản phẩm</span>
+        <div class="cc-meta">
+          <span class="cc-tag" id="spads-prod-count">— sản phẩm</span>
+          <input class="tbl-search" placeholder="🔍 Tìm tên sản phẩm..." oninput="filterTable('spads-prod-tbody',this.value)" style="width:220px;font-size:10.5px;padding:3px 8px;margin-left:6px">
+        </div>
+      </div>
+      <div class="tbl-wrap" style="max-height:400px">
+        <table id="spads-prod-table">
+          <thead>
+            <tr>
+              <th style="width:28px">#</th>
+              <th onclick="sortTable('spads-prod-table',1)">Tên Sản Phẩm ↕</th>
+              <th>Ad Type</th>
+              <th>Placement</th>
+              <th class="tr" onclick="sortTable('spads-prod-table',4)">Chi Phí ↕</th>
+              <th class="tr" onclick="sortTable('spads-prod-table',5)">Broad GMV ↕</th>
+              <th class="tr" onclick="sortTable('spads-prod-table',6)">ROAS ↕</th>
+              <th class="tr" onclick="sortTable('spads-prod-table',7)">Broad Orders ↕</th>
+              <th class="tr" onclick="sortTable('spads-prod-table',8)">CTR ↕</th>
+              <th class="tr" onclick="sortTable('spads-prod-table',9)">CPA ↕</th>
+              <th style="min-width:80px">Tỷ trọng</th>
+            </tr>
+          </thead>
+          <tbody id="spads-prod-tbody">
+            <tr><td colspan="11" style="text-align:center;padding:28px;color:var(--t3)">Đang tải...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+ 
+    <!-- ── AI INSIGHTS ── -->
+    <div class="sec-hdr">
+      <span class="sec-title">🔮 Insights & Đề xuất tối ưu</span>
+      <div class="sec-line"></div>
+      <span class="cc-tag">Rule-based analysis</span>
+    </div>
+    <div class="insights-grid" id="spads-insights" style="margin-bottom:14px"></div>
+ 
+  </div><!-- /spads-dashboard -->
+</div><!-- /pane-shopeeads -->
+
+  </div>
+  </div>
+
+  </div>
+    </div>
+    </div><!-- /content -->
+  </div><!-- /main -->
+</div><!-- /layout -->
+
+<!-- Gọi JS -->
+  <?!= include('Javascript'); ?>
+</body>
+</html>

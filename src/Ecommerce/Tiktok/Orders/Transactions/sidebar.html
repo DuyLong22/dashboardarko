@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <base target="_top">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            padding: 16px;
+            background: #f5f5f5;
+            font-size: 13px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 8px;
+            padding: 16px;
+            margin-bottom: 12px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+        }
+
+        h3 {
+            font-size: 16px;
+            margin-bottom: 12px;
+            color: #000;
+            /* TikTok color style is often dark/black/white */
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .label {
+            font-weight: 600;
+            margin-bottom: 6px;
+            color: #333;
+            font-size: 12px;
+        }
+
+        .required {
+            color: #d93025;
+            font-size: 12px;
+        }
+
+        input[type="date"],
+        input[type="text"] {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #dadce0;
+            border-radius: 4px;
+            font-size: 13px;
+            margin-bottom: 12px;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            background: #fe2c55;
+            /* TikTok Brand Color */
+            color: white;
+            border: none;
+            border-radius: 4px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.2s;
+            margin-bottom: 8px;
+        }
+
+        button:hover {
+            opacity: 0.9;
+        }
+
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .info-box {
+            background: #fff0f3;
+            border-left: 3px solid #fe2c55;
+            padding: 10px;
+            margin-bottom: 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            color: #fe2c55;
+        }
+
+        .divider {
+            border: none;
+            border-top: 1px solid #e0e0e0;
+            margin: 16px 0;
+        }
+
+        .btn-update {
+            background: #25f4ee;
+            /* TikTok Cyan */
+            color: #000;
+        }
+
+        .section-label {
+            font-size: 11px;
+            color: #888;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+
+        #loading {
+            text-align: center;
+            padding: 20px;
+            display: none;
+        }
+
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #fe2c55;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 12px;
+        }
+
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+
+        #statusMessage {
+            margin-top: 10px;
+            font-size: 12px;
+            text-align: center;
+            padding: 8px;
+            border-radius: 4px;
+        }
+
+        .success {
+            background: #e6fffa;
+            color: #2c7a7b;
+            border: 1px solid #b2f5ea;
+        }
+
+        .error {
+            background: #fff5f5;
+            color: #c53030;
+            border: 1px solid #feb2b2;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="info-box">
+        🎵 <strong>TikTok Transactions by Order</strong><br>
+        Lấy giao dịch từ endpoint /finance/202501. Đơn chưa quyết toán sẽ được ghi với info cơ bản và tự động cập nhật
+        khi có dữ liệu.
+    </div>
+
+    <div class="container">
+        <h3>📅 Khoảng thời gian (Create Time)</h3>
+        <div class="label">Từ ngày <span class="required">*</span></div>
+        <input type="date" id="startDate" required>
+
+        <div class="label">Đến ngày <span class="required">*</span></div>
+        <input type="date" id="endDate" required>
+        <p style="font-size: 11px; color: #666;">(Lưu ý: API có thể giới hạn khoảng ngày truy vấn)</p>
+    </div>
+
+    <div class="container">
+        <h3>📝 Tên Sheet</h3>
+        <div class="label">Tên Sheet kết quả <span class="required">*</span></div>
+        <input type="text" id="sheetName" value="TikTok Transactions" placeholder="Ví dụ: TikTok Transactions">
+    </div>
+
+    <button id="submitBtn" onclick="submitFetch()">🚀 Bắt đầu kéo dữ liệu (Manual)</button>
+
+    <div class="divider"></div>
+
+    <div class="section-label">🔄 Auto-Sync Manual Trigger</div>
+    <p style="font-size: 11px; color: #666; margin-bottom: 8px;">
+        Kích hoạt ngay lập tức quy trình đồng bộ tự động (Incremental) để cập nhật đơn mới/thay đổi.
+    </p>
+    <button id="updateBtn" class="btn-update" onclick="forceUpdate()">⚡ Kích hoạt Auto-Sync Ngay</button>
+
+
+
+    <div id="loading">
+        <div class="spinner"></div>
+        <div id="loadingText">Đang xử lý... Vui lòng không đóng Sidebar.</div>
+    </div>
+
+    <div id="statusMessage"></div>
+
+    <script>
+        window.onload = function () {
+            const today = new Date();
+            const sevenDaysAgo = new Date(today);
+            sevenDaysAgo.setDate(today.getDate() - 7);
+
+            document.getElementById('endDate').valueAsDate = today;
+            document.getElementById('startDate').valueAsDate = sevenDaysAgo;
+        };
+
+        function submitFetch() {
+            const startDate = document.getElementById('startDate').value;
+            const endDate = document.getElementById('endDate').value;
+            const sheetName = document.getElementById('sheetName').value;
+
+            if (!startDate || !endDate) {
+                alert('Vui lòng chọn khoảng ngày.');
+                return;
+            }
+
+            showLoading('Đang kéo dữ liệu giao dịch... Quá trình này có thể mất vài phút.');
+
+            const config = {
+                startDate: startDate,
+                endDate: endDate,
+                sheetName: sheetName
+            };
+
+            google.script.run
+                .withSuccessHandler(onSuccess)
+                .withFailureHandler(onFailure)
+                .processSidebarRequest(config);
+        }
+
+        function showLoading(msg) {
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('loadingText').innerText = msg;
+            document.getElementById('submitBtn').disabled = true;
+            const status = document.getElementById('statusMessage');
+            status.innerText = '';
+            status.className = '';
+        }
+
+        function hideLoading() {
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('submitBtn').disabled = false;
+        }
+
+        function onSuccess(response) {
+            hideLoading();
+            const status = document.getElementById('statusMessage');
+            status.innerText = response;
+            status.className = 'success';
+        }
+
+        function onFailure(error) {
+            hideLoading();
+            const status = document.getElementById('statusMessage');
+            status.innerText = 'Lỗi: ' + error.message;
+            status.className = 'error';
+        }
+
+        function forceUpdate() {
+            showLoading('Đang chạy Auto-Sync (Incremental)...');
+            google.script.run
+                .withSuccessHandler(onSuccess)
+                .withFailureHandler(onFailure)
+                .autoSyncTransactions(); // Gọi trực tiếp hàm backend
+        }
+    </script>
+</body>
+
+</html>

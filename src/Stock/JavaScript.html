@@ -1,0 +1,1359 @@
+<script>
+    // ==========================================
+    // ARKOPHARMA STOCK DASHBOARD - FRONTEND LOGIC
+    // ==========================================
+
+    // Register ChartDataLabels plugin
+    // Chart.js dependencies removed in favor of Google Charts
+
+    // Global state
+    window.appState = {
+        filterOptions: null,
+        currentData: null,
+        googleChartsLoaded: false, // Track Google Charts loading
+        filters: {
+            startDate: null,
+            endDate: null,
+            products: [],
+            orderStatuses: []
+        },
+        tablePagination: {
+            currentPage: 1,
+            itemsPerPage: 10
+        },
+        productSearch: '',
+        sortConfig: {
+            column: 'totalSales',
+            direction: 'desc'
+        }
+    };
+
+    // --- INITIALIZATION ---
+    document.addEventListener('DOMContentLoaded', function () {
+        initDashboard();
+    });
+
+    /**
+     * Initialize dashboard
+     */
+    function initDashboard() {
+        showLoading(true);
+
+        // Initialize Custom Date Picker
+        window.datePicker = new DateRangePicker();
+
+        // Initialize product search listener
+        document.getElementById('productSearch').addEventListener('input', function (e) {
+            window.appState.productSearch = e.target.value.toLowerCase();
+            window.appState.tablePagination.currentPage = 1; // Back to first page on search
+            renderDetailTable(window.appState.currentData.detailTable);
+        });
+
+        // Initialize location search listener
+        // Initialize location search listener
+        const locationSearchInput = document.getElementById('locationSearch');
+        if (locationSearchInput) {
+            locationSearchInput.addEventListener('input', function (e) {
+                const searchTerm = e.target.value.toLowerCase();
+                const groups = document.querySelectorAll('.location-group');
+
+                groups.forEach(group => {
+                    const cityName = group.querySelector('.location-city span:first-child').textContent.toLowerCase();
+                    const districtNames = Array.from(group.querySelectorAll('.district-row span:first-child')).map(s => s.textContent.toLowerCase());
+
+                    const matchesCity = cityName.includes(searchTerm);
+                    const matchesDistricts = districtNames.some(d => d.includes(searchTerm));
+
+                    if (matchesCity || matchesDistricts) {
+                        group.classList.remove('hidden');
+                        if (searchTerm.length > 1) group.classList.add('expanded');
+                    } else {
+                        group.classList.add('hidden');
+                    }
+                });
+            });
+        }
+
+        // Load Google Charts
+        try {
+            google.charts.load('current', { 'packages': ['corechart'] });
+            google.charts.setOnLoadCallback(function () {
+                console.log('Google Charts loaded');
+                window.appState.googleChartsLoaded = true;
+
+                // Load filter options after charts are ready (or in parallel, but render needs charts)
+                google.script.run
+                    .withSuccessHandler(onFilterOptionsLoaded)
+                    .withFailureHandler(onError)
+                    .getFilterOptions();
+            });
+        } catch (e) {
+            console.error('Error loading Google Charts:', e);
+            // Fallback load options anyway
+            google.script.run
+                .withSuccessHandler(onFilterOptionsLoaded)
+                .withFailureHandler(onError)
+                .getFilterOptions();
+        }
+
+        // Window Resize Listener for Responsive Charts
+        let resizeTimer;
+        window.addEventListener('resize', function () {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(function () {
+                if (window.appState.currentData && window.appState.googleChartsLoaded) {
+                    console.log('Resize detected, redrawing charts...');
+                    renderDashboard();
+                }
+            }, 300);
+        });
+    }
+
+    // --- CUSTOM DATE RANGE PICKER CLASS ---
+    class DateRangePicker {
+        constructor() {
+            // Default: All Time (null dates)
+            this.startDate = null;
+            this.endDate = null;
+            this.viewDate = new Date(); // Month view reference
+
+            // Elements
+            this.trigger = document.getElementById('dateTrigger');
+            this.popup = document.getElementById('datePopup');
+            this.label = document.getElementById('dateRangeText');
+            this.cancelBtn = document.getElementById('dateCancelBtn');
+            this.applyBtn = document.getElementById('dateApplyBtn');
+
+            // Hidden inputs
+            this.inputStart = document.getElementById('startDate');
+            this.inputEnd = document.getElementById('endDate');
+
+            this.init();
+        }
+
+        init() {
+            this.updateInputValues();
+            this.updateLabel();
+            this.renderDualCalendar();
+            this.setupListeners();
+
+            // Set "All Time" as default active sidebar
+            this.setActiveSidebar('allTime');
+            this.updateSelectionText();
+        }
+
+        setupListeners() {
+            // Trigger Popup
+            this.trigger.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.popup.classList.toggle('active');
+            });
+
+            // Close when clicking outside
+            document.addEventListener('click', (e) => {
+                if (!this.popup.contains(e.target) && !this.trigger.contains(e.target)) {
+                    this.popup.classList.remove('active');
+                }
+            });
+
+            // Prevent popup close on internal clicks
+            this.popup.addEventListener('click', (e) => {
+                e.stopPropagation();
+            });
+
+            // Navigation
+            this.popup.querySelector('.prev-month').addEventListener('click', () => {
+                this.viewDate.setMonth(this.viewDate.getMonth() - 1);
+                this.renderDualCalendar();
+            });
+
+            this.popup.querySelector('.next-month').addEventListener('click', () => {
+                this.viewDate.setMonth(this.viewDate.getMonth() + 1);
+                this.renderDualCalendar();
+            });
+
+            // Sidebar Options
+            this.popup.querySelectorAll('.quick-option').forEach(opt => {
+                opt.addEventListener('click', (e) => this.handleQuickOption(e));
+            });
+
+            // Actions
+            this.cancelBtn.addEventListener('click', () => {
+                this.popup.classList.remove('active');
+            });
+
+            this.applyBtn.addEventListener('click', () => {
+                this.updateInputValues();
+                this.updateLabel();
+                this.popup.classList.remove('active');
+                loadDashboardData(); // Trigger Main Filter Load
+            });
+        }
+
+        handleQuickOption(e) {
+            const range = e.target.getAttribute('data-range');
+            const today = new Date();
+            this.setActiveSidebar(range);
+
+            let start = new Date();
+            let end = new Date();
+
+            switch (range) {
+                case 'allTime':
+                    this.startDate = null;
+                    this.endDate = null;
+                    this.renderDualCalendar();
+                    this.updateSelectionText();
+                    return; // Exit early
+                case 'today':
+                    break; // start/end are today
+                case 'yesterday':
+                    start.setDate(today.getDate() - 1);
+                    end.setDate(today.getDate() - 1);
+                    break;
+                case 'last7':
+                    start.setDate(today.getDate() - 6);
+                    break;
+                case 'last30':
+                    start.setDate(today.getDate() - 29);
+                    break;
+                case 'thisMonth':
+                    start.setDate(1);
+                    break;
+                case 'lastMonth':
+                    start.setMonth(start.getMonth() - 1);
+                    start.setDate(1);
+                    end.setDate(0); // Last day of prev month
+                    break;
+                case 'custom':
+                    return; // Do nothing for custom
+            }
+
+            this.startDate = start;
+            this.endDate = end;
+            this.viewDate = new Date(end); // Jump view to end date
+            this.renderDualCalendar();
+            this.updateSelectionText();
+        }
+
+        setActiveSidebar(range) {
+            this.popup.querySelectorAll('.quick-option').forEach(el => {
+                el.classList.remove('active');
+                if (el.getAttribute('data-range') === range) {
+                    el.classList.add('active');
+                }
+            });
+        }
+
+        renderDualCalendar() {
+            // Left Calendar (viewDate)
+            const leftDate = new Date(this.viewDate);
+            leftDate.setDate(1); // Ensure 1st
+
+            // Right Calendar (viewDate + 1 month)
+            const rightDate = new Date(this.viewDate);
+            rightDate.setMonth(rightDate.getMonth() + 1);
+            rightDate.setDate(1);
+
+            this.renderMonth(leftDate, document.getElementById('daysLeft'), document.getElementById('monthLabelLeft'));
+            this.renderMonth(rightDate, document.getElementById('daysRight'), document.getElementById('monthLabelRight'));
+        }
+
+        renderMonth(date, container, labelEl) {
+            const year = date.getFullYear();
+            const month = date.getMonth();
+            const monthNames = ["January", "February", "March", "April", "May", "June",
+                "July", "August", "September", "October", "November", "December"
+            ];
+
+            labelEl.textContent = `${monthNames[month]} ${year}`;
+            container.innerHTML = '';
+
+            const firstDay = new Date(year, month, 1).getDay(); // 0 = Sunday
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+            // Empty slots
+            for (let i = 0; i < firstDay; i++) {
+                const empty = document.createElement('div');
+                empty.className = 'day empty';
+                container.appendChild(empty);
+            }
+
+            // Days
+            for (let d = 1; d <= daysInMonth; d++) {
+                const dayEl = document.createElement('div');
+                dayEl.className = 'day';
+                dayEl.textContent = d;
+
+                const currentDate = new Date(year, month, d);
+
+                // Compare carefully (ignoring time)
+                const isStart = this.isSameDay(currentDate, this.startDate);
+                const isEnd = this.isSameDay(currentDate, this.endDate);
+                const inRange = this.startDate && this.endDate && currentDate > this.startDate && currentDate < this.endDate;
+
+                if (isStart) dayEl.classList.add('selected-start');
+                if (isEnd) dayEl.classList.add('selected-end');
+                if (inRange) dayEl.classList.add('in-range');
+
+                dayEl.addEventListener('click', () => this.handleDayClick(currentDate));
+                container.appendChild(dayEl);
+            }
+        }
+
+        handleDayClick(date) {
+            this.setActiveSidebar('custom');
+
+            if (!this.startDate || (this.startDate && this.endDate)) {
+                // Start new selection
+                this.startDate = date;
+                this.endDate = null;
+            } else if (this.startDate && !this.endDate) {
+                // Complete selection
+                if (date < this.startDate) {
+                    this.endDate = this.startDate;
+                    this.startDate = date;
+                } else {
+                    this.endDate = date;
+                }
+            }
+
+            this.renderDualCalendar();
+            this.updateSelectionText();
+        }
+
+        isSameDay(d1, d2) {
+            if (!d1 || !d2) return false;
+            return d1.getFullYear() === d2.getFullYear() &&
+                d1.getMonth() === d2.getMonth() &&
+                d1.getDate() === d2.getDate();
+        }
+
+        updateSelectionText() {
+            if (this.startDate && this.endDate) {
+                const diffTime = Math.abs(this.endDate - this.startDate);
+                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+                document.getElementById('selectedDaysText').textContent = `Selected: ${diffDays} Days`;
+            } else {
+                if (!this.startDate && !this.endDate) {
+                    document.getElementById('selectedDaysText').textContent = 'Selected: All Time';
+                } else {
+                    document.getElementById('selectedDaysText').textContent = 'Selected: --';
+                }
+            }
+        }
+
+        updateInputValues() {
+            if (this.startDate) {
+                this.inputStart.value = this.formatDateISO(this.startDate);
+            } else {
+                this.inputStart.value = '';
+            }
+
+            if (this.endDate) {
+                this.inputEnd.value = this.formatDateISO(this.endDate);
+            } else {
+                this.inputEnd.value = '';
+            }
+        }
+
+        updateLabel() {
+            if (this.startDate && this.endDate) {
+                const s = this.formatDisplay(this.startDate);
+                const e = this.formatDisplay(this.endDate);
+                this.label.textContent = `${s} - ${e}`;
+            } else {
+                this.label.textContent = 'Tất cả thời gian';
+            }
+        }
+
+        formatDateISO(date) {
+            const d = new Date(date);
+            const month = '' + (d.getMonth() + 1);
+            const day = '' + d.getDate();
+            const year = d.getFullYear();
+            return [year, month.padStart(2, '0'), day.padStart(2, '0')].join('-');
+        }
+
+        formatDisplay(date) {
+            const d = new Date(date);
+            const month = '' + (d.getMonth() + 1);
+            const day = '' + d.getDate();
+            const year = d.getFullYear();
+            return [day.padStart(2, '0'), month.padStart(2, '0'), year].join('/');
+        }
+    }
+
+    /**
+     * Filter options loaded
+     */
+    function onFilterOptionsLoaded(response) {
+        const data = JSON.parse(response);
+        if (data.status !== 'success') {
+            onError(data.message);
+            return;
+        }
+
+        window.appState.filterOptions = data;
+
+        // Populate filter dropdowns
+        // Initialize Product  Dropdown
+        initProductFilterDropdown(data.products);
+
+        initStatusFilterDropdown(data.orderStatuses);
+
+        // Setup event listeners
+        setupEventListeners();
+
+        // Load initial data
+        loadDashboardData();
+    }
+
+    /**
+     * Populate product filter
+     */
+    /**
+     * Initialize Product Filter Modal
+     */
+    /**
+     * Initialize Product Filter Dropdown
+     */
+    function initProductFilterDropdown(products) {
+        const dropdown = document.getElementById('productDropdown');
+        const trigger = document.getElementById('productFilter');
+        const triggerLabel = document.getElementById('selectedCount');
+        const productList = document.getElementById('dropdownProductList');
+        const cancelBtn = document.getElementById('cancelProductDropdown');
+        const confirmBtn = document.getElementById('confirmProductDropdown');
+        const searchInput = document.getElementById('dropdownProductSearch');
+        const selectAll = document.getElementById('selectAllProducts');
+
+        // Render Product List
+        productList.innerHTML = '';
+        products.forEach((product, index) => {
+            const item = document.createElement('div');
+            item.className = 'product-item';
+            item.innerHTML = `
+                <input type="checkbox" id="modal-prod-${index}" value="${product.sku}" data-name="${product.name}" checked>
+                    <label for="modal-prod-${index}">
+                        <span class="checkbox-custom"></span>
+                        <div class="product-details">
+                            <div class="product-name" data-full-name="${product.name}">${product.name}</div>
+                        <!-- We don't have description in the product logic yet, checking logic for 'Hộp 30 viên' etc -->
+                            <!-- If product object has description use it, else empty or generic? -->
+                            <!-- Looking at the user request "Forcapil Anti-Chute \n Hộp 30 viên", it implies we need extra info. -->
+                            <!-- But current data.products might just be objects with sku/name. -->
+                            <!-- I will check 'populateDimProduct' or similiar if description exists. Assuming 'name' might contain it or we leave it empty for now -->
+                            <div class="product-desc"></div>
+                        </div>
+                    </label>
+            `;
+            productList.appendChild(item);
+        });
+
+        // Functions
+        const updateSelectAllState = () => {
+            const checkboxes = productList.querySelectorAll('input[type="checkbox"]');
+            const allChecked = Array.from(checkboxes).every(cb => cb.checked);
+            selectAll.checked = allChecked;
+        };
+
+        const updateTriggerLabel = () => {
+            const checkboxes = productList.querySelectorAll('input[type="checkbox"]');
+            const checked = Array.from(checkboxes).filter(cb => cb.checked);
+
+            if (checked.length === checkboxes.length) {
+                triggerLabel.textContent = 'Tất cả';
+            } else {
+                triggerLabel.textContent = `${checked.length} sản phẩm được chọn`;
+            }
+        };
+
+        const filterList = (term) => {
+            const items = productList.querySelectorAll('.product-item');
+            items.forEach(item => {
+                const text = item.innerText.toLowerCase();
+                item.style.display = text.includes(term) ? '' : 'none';
+            });
+        };
+
+        // Toggle Dropdown
+        trigger.addEventListener('click', (e) => {
+            e.stopPropagation();
+            dropdown.classList.toggle('active');
+            if (dropdown.classList.contains('active')) {
+                searchInput.value = '';
+                filterList('');
+                searchInput.focus();
+            }
+        });
+
+        const closeDropdown = () => dropdown.classList.remove('active');
+
+        // Close on click outside
+        document.addEventListener('click', (e) => {
+            if (!dropdown.contains(e.target) && !trigger.contains(e.target)) {
+                closeDropdown();
+            }
+        });
+
+        cancelBtn.addEventListener('click', (e) => {
+            e.preventDefault(); // Prevent bubbling if needed
+            closeDropdown();
+        });
+
+        confirmBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            updateTriggerLabel();
+            closeDropdown();
+            loadDashboardData(); // Trigger refresh
+        });
+
+        searchInput.addEventListener('input', (e) => filterList(e.target.value.toLowerCase()));
+
+        selectAll.addEventListener('change', (e) => {
+            const checkboxes = productList.querySelectorAll('input[type="checkbox"]');
+            if (searchInput.value.trim() !== '') {
+                // If searching, only select/deselect visible
+                const visibleItems = Array.from(productList.querySelectorAll('.product-item')).filter(item => item.style.display !== 'none');
+                visibleItems.forEach(item => {
+                    const cb = item.querySelector('input[type="checkbox"]');
+                    cb.checked = e.target.checked;
+                });
+            } else {
+                // If not searching, select/deselect globally
+                checkboxes.forEach(cb => cb.checked = e.target.checked);
+            }
+            updateSelectAllState();
+        });
+
+        productList.addEventListener('change', (e) => {
+            if (e.target.type === 'checkbox') {
+                updateSelectAllState();
+            }
+        });
+
+        // Initial check
+        selectAll.checked = true;
+        updateTriggerLabel();
+    }
+
+    /**
+     * Initialize Status Filter Dropdown
+     */
+    function initStatusFilterDropdown(statuses) {
+        const dropdown = document.getElementById('statusDropdown');
+        const trigger = document.getElementById('statusFilterTrigger');
+        const triggerLabel = document.getElementById('statusSelectedCount');
+        const statusList = document.getElementById('dropdownStatusList');
+        const cancelBtn = document.getElementById('cancelStatusDropdown');
+        const confirmBtn = document.getElementById('confirmStatusDropdown');
+        const searchInput = document.getElementById('dropdownStatusSearch');
+        const selectAll = document.getElementById('selectAllStatuses');
+
+        // Render Status List
+        statusList.innerHTML = '';
+        statuses.forEach((status, index) => {
+            const item = document.createElement('div');
+            item.className = 'status-item';
+            item.innerHTML = `
+                <input type="checkbox" id="status-chk-${index}" value="${status}" checked>
+                <label for="status-chk-${index}">
+                    <span class="checkbox-circle"></span>
+                    <span class="status-text">${status}</span>
+                </label>
+            `;
+            statusList.appendChild(item);
+        });
+
+        // Functions
+        const updateSelectAllState = () => {
+            const checkboxes = statusList.querySelectorAll('input[type="checkbox"]');
+            const allChecked = Array.from(checkboxes).every(cb => cb.checked);
+            selectAll.checked = allChecked;
+        };
+
+        const updateTriggerLabel = () => {
+            const checkboxes = statusList.querySelectorAll('input[type="checkbox"]');
+            const checked = Array.from(checkboxes).filter(cb => cb.checked);
+
+            if (checked.length === checkboxes.length) {
+                triggerLabel.textContent = 'Tất cả';
+            } else if (checked.length === 0) {
+                triggerLabel.textContent = 'Trống';
+            } else {
+                triggerLabel.textContent = `${checked.length} trạng thái`;
+            }
+        };
+
+        const filterList = (term) => {
+            const items = statusList.querySelectorAll('.status-item');
+            items.forEach(item => {
+                const text = item.innerText.toLowerCase();
+                item.style.display = text.includes(term) ? '' : 'none';
+            });
+        };
+
+        // Toggle Dropdown
+        trigger.addEventListener('click', (e) => {
+            e.stopPropagation();
+            dropdown.classList.toggle('active');
+            if (dropdown.classList.contains('active')) {
+                searchInput.value = '';
+                filterList('');
+                searchInput.focus();
+            }
+        });
+
+        const closeDropdown = () => dropdown.classList.remove('active');
+
+        // Close on click outside
+        document.addEventListener('click', (e) => {
+            if (!dropdown.contains(e.target) && !trigger.contains(e.target)) {
+                closeDropdown();
+            }
+        });
+
+        cancelBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            closeDropdown();
+        });
+
+        confirmBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            updateTriggerLabel();
+            closeDropdown();
+            loadDashboardData();
+        });
+
+        searchInput.addEventListener('input', (e) => filterList(e.target.value.toLowerCase()));
+
+        selectAll.addEventListener('change', (e) => {
+            const checkboxes = statusList.querySelectorAll('input[type="checkbox"]');
+            if (searchInput.value.trim() !== '') {
+                const visibleItems = Array.from(statusList.querySelectorAll('.status-item')).filter(item => item.style.display !== 'none');
+                visibleItems.forEach(item => {
+                    const cb = item.querySelector('input[type="checkbox"]');
+                    cb.checked = e.target.checked;
+                });
+            } else {
+                checkboxes.forEach(cb => cb.checked = e.target.checked);
+            }
+            updateSelectAllState();
+        });
+
+        statusList.addEventListener('change', (e) => {
+            if (e.target.type === 'checkbox') {
+                updateSelectAllState();
+            }
+        });
+
+        // Initial check
+        selectAll.checked = true;
+        updateTriggerLabel();
+    }
+
+    /**
+     * Setup event listeners
+     */
+    function setupEventListeners() {
+        // Apply button (for filters OTHER than date) -> Note: applyBtn might not exist in new layout? 
+        // In Index.html, product/status have confirm buttons inside dropdowns.
+        // There is no global 'applyBtn' in the new layout shown in Index.html.
+        // There IS 'dateApplyBtn' inside date picker which calls loadDashboardData.
+
+        // Remove old 'applyBtn' / 'resetBtn' listeners if they don't exist
+        const applyBtn = document.getElementById('applyBtn');
+        if (applyBtn) applyBtn.addEventListener('click', loadDashboardData);
+
+        const resetBtn = document.getElementById('resetBtn');
+        if (resetBtn) resetBtn.addEventListener('click', resetFilters);
+
+        // Chart Toggles
+        setupChartToggles();
+    }
+
+    /**
+     * Setup Chart Toggles (Day/Month/Year)
+     */
+    function setupChartToggles() {
+        const buttons = document.querySelectorAll('.btn-chart-toggle');
+        buttons.forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const period = e.target.getAttribute('data-period'); // day, month, year
+
+                // Update active state
+                buttons.forEach(b => b.classList.remove('active'));
+                e.target.classList.add('active');
+
+                // Re-render chart
+                if (window.appState.currentData && window.appState.currentData.charts && window.appState.currentData.charts.salesOvertime) {
+                    const originalData = window.appState.currentData.charts.salesOvertime;
+                    const aggregatedData = aggregateSalesData(originalData, period);
+                    drawSalesComboChart(aggregatedData);
+                }
+            });
+        });
+    }
+
+    /**
+     * Aggregate Sales Data for Chart
+     */
+    function aggregateSalesData(data, period) {
+        if (period === 'day') return data; // Already daily
+
+        const aggMap = {};
+
+        data.forEach(item => {
+            // item: { date: 'dd/mm/yyyy', quantity: 10, quantityPY: 5 }
+            const parts = item.date.split('/');
+            const d = new Date(parseInt(parts[2]), parseInt(parts[1]) - 1, parseInt(parts[0]));
+
+            let key;
+            if (period === 'month') {
+                // Key: mm/yyyy
+                key = `${parts[1]}/${parts[2]}`;
+            } else if (period === 'year') {
+                // Key: yyyy
+                key = parts[2];
+            }
+
+            if (!aggMap[key]) {
+                aggMap[key] = {
+                    date: key, // Label
+                    quantity: 0,
+                    quantityPY: 0,
+                    sortDate: d // First date of period for sorting
+                };
+            }
+            aggMap[key].quantity += item.quantity || 0;
+            aggMap[key].quantityPY += item.quantityPY || 0;
+        });
+
+        // Convert to array and sort
+        return Object.values(aggMap).sort((a, b) => a.sortDate - b.sortDate);
+    }
+
+    /**
+     * Reset filters
+     */
+    function resetFilters() {
+        // Reset Date Picker to All Time
+        window.datePicker.setActiveSidebar('allTime');
+        window.datePicker.handleQuickOption({ target: { getAttribute: () => 'allTime' } });
+        window.datePicker.updateInputValues();
+        window.datePicker.updateLabel();
+
+        // Check all products
+        const selectAllProds = document.getElementById('selectAllProducts');
+        if (selectAllProds) {
+            selectAllProds.checked = true;
+            document.querySelectorAll('#dropdownProductList input[type="checkbox"]').forEach(cb => cb.checked = true);
+            document.getElementById('selectedCount').textContent = 'Tất cả';
+        }
+
+        // Check all statuses
+        document.getElementById('status-all').checked = true;
+        document.querySelectorAll('#statusDropdown input[type="checkbox"]:not(#status-all)').forEach(cb => cb.checked = false);
+        updateStatusLabel();
+
+        // Reload data
+        loadDashboardData();
+    }
+
+    /**
+     * Load dashboard data
+     */
+    function loadDashboardData() {
+        showLoading(true);
+
+        // Collect filters
+        const startDate = document.getElementById('startDate').value.split('-').reverse().join('/');
+        const endDate = document.getElementById('endDate').value.split('-').reverse().join('/');
+
+        const productCheckboxes = document.querySelectorAll('#dropdownProductList input[type="checkbox"]:checked');
+        const products = Array.from(productCheckboxes).map(cb => cb.value);
+
+        const statusCheckboxes = document.querySelectorAll('#dropdownStatusList input[type="checkbox"]:checked');
+        const orderStatuses = Array.from(statusCheckboxes).map(cb => cb.value);
+
+        const filters = {
+            startDate,
+            endDate,
+            products,
+            orderStatuses
+        };
+
+        window.appState.filters = filters;
+
+        // Call backend
+        google.script.run
+            .withSuccessHandler(onDataLoaded)
+            .withFailureHandler(onError)
+            .getDashboardData(filters);
+    }
+
+    /**
+     * Data loaded callback
+     */
+    function onDataLoaded(response) {
+        const data = JSON.parse(response);
+
+        if (data.status !== 'success') {
+            onError(data.message);
+            return;
+        }
+
+        window.appState.currentData = data;
+
+        // Render dashboard
+        renderDashboard();
+
+        // Reset Search UI
+        const searchInput = document.getElementById('productSearch');
+        if (searchInput) searchInput.value = '';
+        window.appState.productSearch = '';
+
+        const locationSearchInput = document.getElementById('locationSearch');
+        if (locationSearchInput) locationSearchInput.value = '';
+
+        window.appState.tablePagination.currentPage = 1; // Reset to page 1
+        renderDetailTable(data.detailTable);
+
+        showLoading(false);
+    }
+
+    /**
+     * Render dashboard
+     */
+    function renderDashboard() {
+        if (!window.appState.currentData) return;
+        const data = window.appState.currentData;
+
+        // Render KPI Cards (with Sparklines)
+        renderKPIs(data.kpis);
+
+        // Render Charts (Google Charts)
+        if (window.appState.googleChartsLoaded) {
+            drawSalesComboChart(data.charts.salesOvertime);
+
+            // Render 3-col Top Charts (Horizontal Bars)
+            drawHorizontalBarChart('topSellingChart', data.charts.topProducts, 'Sản phẩm', 'Số lượng', '#00A76F');
+            drawHorizontalBarChart('topInventoryChart', data.charts.topInventory, 'Sản phẩm', 'Tồn kho', '#FFAB00');
+            drawHorizontalBarChart('topCancelledChart', data.charts.topCanceled, 'Sản phẩm', 'Số lượng hủy', '#FF5630');
+
+            // Render Top Cities
+            drawHorizontalBarChart('topCitiesChart', data.charts.topCities, 'Thành phố', 'Số lượng', '#00B8D9', 'city');
+
+            // Render Channel Donut
+            drawChannelDonut(data.charts.channelDistribution);
+
+            // Render Location Detail Table (Logic moved to simple table generation)
+            renderLocationTable(data.charts.locationDetail);
+        } else {
+            console.warn('Google Charts not loaded yet, skipping chart render');
+        }
+
+        // Render Detail Table
+        // Note: Detail Table logic is separate, preserving pagination state if needed
+        renderDetailTable(data.detailTable);
+    }
+
+    /**
+     * Render KPIs with Sparklines
+     */
+    function renderKPIs(kpis) {
+        // Helper to update card
+        const updateCard = (idPrefix, kpiData, isRate = false) => {
+            const valEl = document.getElementById(`kpi-${idPrefix}`);
+            const compEl = document.getElementById(`comp-${idPrefix}`);
+            const sparkEl = document.getElementById(`spark-${idPrefix}`);
+
+            if (!valEl) return;
+
+            // Value
+            let displayVal = isRate ? kpiData.value.toFixed(2) + '%' : formatNumber(kpiData.value);
+            if (idPrefix === 'value') displayVal = formatCompactCurrency(kpiData.value); // Special for stock value
+            valEl.textContent = displayVal;
+
+            // Comparison
+            if (compEl && kpiData.trend !== undefined) {
+                const trendVal = kpiData.trend;
+                const isPositive = trendVal > 0;
+                const sign = isPositive ? '+' : '';
+                const colorClass = isPositive ? 'positive' : 'negative';
+                // Inverse color for cancel/cancelRate (Lower is better usually, but "Red" usually means "Bad" trend direction or "High Value"?) 
+                // Context: Trend is Change %. Rise in Sales = Green. Rise in Cancel = Red.
+                // Professional Design usually uses specific colors.
+                // Let's stick to standard: Green = Up, Red = Down.
+                // However, for Cancel, Up is Bad.
+                // Code in CSS maps '.positive' to success color (Green). 
+                // For Cancel, we might want to flip class logic, but for now Standard.
+
+                compEl.innerHTML = `PY: ${isRate ? (kpiData.prev || 0).toFixed(2) + '%' : formatCompactNumber(kpiData.prev || 0)} <span class="trend ${colorClass}">${sign}${trendVal.toFixed(1)}%</span>`;
+            }
+
+            // Sparkline
+            if (sparkEl && kpiData.sparkline && kpiData.sparkline.length > 0) {
+                sparkEl.innerHTML = renderSparklineSVG(kpiData.sparkline, isRate);
+            }
+        };
+
+        updateCard('inventory', kpis.currentStock);
+        updateCard('value', kpis.currentStockValue);
+        updateCard('sold', kpis.totalSales);
+        updateCard('cancelled', kpis.totalCanceled);
+        updateCard('cancelRate', kpis.cancelRate, true);
+    }
+
+    /**
+     * Render Sparkline SVG
+     */
+    function renderSparklineSVG(data, isRate, color = '#2E7D32') {
+        if (!data || data.length < 2) return '';
+
+        const width = 120;
+        const height = 30;
+        const max = Math.max(...data);
+        const min = Math.min(...data);
+        const range = max - min || 1;
+
+        // Generate path
+        let pathD = `M 0 ${height - ((data[0] - min) / range * height)}`;
+        const stepX = width / (data.length - 1);
+
+        for (let i = 1; i < data.length; i++) {
+            const x = i * stepX;
+            const y = height - ((data[i] - min) / range * height);
+            pathD += ` L ${x} ${y}`;
+        }
+
+        // Stroke color based on trend (last vs first)
+        const trendUp = data[data.length - 1] >= data[0];
+        const strokeColor = trendUp ? '#00A76F' : '#FF5630';
+        // For Cancel metrics, maybe flip? (Left for refinement)
+
+        // Fill Area
+        const fillD = pathD + ` V ${height} L 0 ${height} Z`;
+
+        return `<svg width="100%" height="100%" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">
+            <path d="${fillD}" fill="${strokeColor}" fill-opacity="0.1" stroke="none"/>
+            <path d="${pathD}" fill="none" stroke="${strokeColor}" stroke-width="2"/>
+        </svg>`;
+    }
+
+    /**
+     * Draw Sales Combo Chart (Bars: CY, Line: PY)
+     */
+    function drawSalesComboChart(data) {
+        const container = document.getElementById('salesComboChart');
+        if (!container) return;
+
+        // Data format: [['Date', 'Current Year', 'Previous Year'], ...]
+        const chartData = [['Date', 'Năm nay', 'Năm trước']];
+        data.forEach(d => {
+            chartData.push([d.date, d.quantity, d.quantityPY || 0]);
+        });
+
+        const dataTable = google.visualization.arrayToDataTable(chartData);
+
+        const options = {
+            seriesType: 'bars',
+            series: {
+                1: { type: 'line', targetAxisIndex: 0, color: '#FFAB00', lineDashStyle: [4, 4] } // PY Line
+            },
+            colors: ['#00A76F'], // CY Bars Emerald
+            legend: { position: 'top', alignment: 'end' },
+            vAxis: {
+                gridlines: { count: 3, color: '#f0f0f0' },
+                textStyle: { color: '#999', fontSize: 10 }
+            },
+            hAxis: {
+                textStyle: { color: '#999', fontSize: 10 },
+                gridlines: { color: 'transparent' }
+            },
+            chartArea: { width: '90%', height: '75%' },
+            bar: { groupWidth: '60%' },
+            animation: { startup: true, duration: 800, easing: 'out' }
+        };
+
+        const chart = new google.visualization.ComboChart(container);
+        chart.draw(dataTable, options);
+    }
+
+    /**
+     * Draw Horizontal Bar Chart (Generic)
+     */
+    function drawHorizontalBarChart(containerId, data, labelKey, valueKey, color, customKey = 'name') {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+
+        // Data: [['Name', 'Value', { role: 'style' }]]
+        const chartArray = [[labelKey, valueKey, { role: 'style' }]];
+        data.forEach(d => {
+            const name = d[customKey] || d.name;
+            // Truncate long names
+            const displayName = name.length > 20 ? name.substring(0, 20) + '...' : name;
+            chartArray.push([displayName, d.quantity, color]);
+        });
+
+        if (data.length === 0) {
+            container.innerHTML = '<div class="no-data">Không có dữ liệu</div>';
+            return;
+        }
+
+        const dataTable = google.visualization.arrayToDataTable(chartArray);
+
+        const options = {
+            legend: { position: 'none' },
+            hAxis: {
+                minValue: 0,
+                textPosition: 'none', // Hide axis labels for cleaner look? Or 'out'
+                gridlines: { color: 'transparent' }
+            },
+            vAxis: {
+                textStyle: { color: '#444', fontSize: 11, fontName: 'Roboto' }
+            },
+            chartArea: { width: '60%', height: '90%', left: '40%' }, // Give space for labels
+            bar: { groupWidth: '70%' },
+            animation: { startup: true, duration: 800, easing: 'out' },
+            tooltip: { isHtml: true } // Standard tooltip
+        };
+
+        const chart = new google.visualization.BarChart(container);
+        chart.draw(dataTable, options);
+    }
+
+    /**
+     * Draw Channel Donut
+     */
+    function drawChannelDonut(data) {
+        const container = document.getElementById('channelDonutChart');
+        if (!container) return;
+
+        const chartArray = [['Channel', 'Quantity']];
+        data.forEach(d => {
+            chartArray.push([d.channel, d.quantity]);
+        });
+
+        const dataTable = google.visualization.arrayToDataTable(chartArray);
+
+        const options = {
+            pieHole: 0.5,
+            pieSliceText: 'none', // Percentage shown in legend or tooltip
+            legend: { position: 'right', textStyle: { fontSize: 11 } },
+            chartArea: { width: '90%', height: '90%' },
+            // Modern Colors
+            colors: ['#00A76F', '#FFAB00', '#00B8D9', '#FF5630', '#22C55E'],
+            tooltip: { text: 'percentage' },
+            animation: { startup: true, duration: 800, easing: 'out' }
+        };
+
+        const chart = new google.visualization.PieChart(container);
+        chart.draw(dataTable, options);
+    }
+
+    /**
+     * Render Location Table (Simple HTML Table)
+     */
+    function renderLocationTable(data) {
+        const container = document.getElementById('locationTableWrapper'); // Was table id in old code
+        if (!container) return;
+
+        // Simple HTML generation
+        let html = '<table class="simple-table"><thead><tr><th>Khu vực</th><th class="text-right">SL</th></tr></thead><tbody>';
+
+        data.slice(0, 10).forEach(city => {
+            // Main City Row
+            html += `<tr class="city-row"><td><strong>${city.city}</strong></td><td class="text-right"><strong>${formatNumber(city.quantity)}</strong></td></tr>`;
+
+            // Top 3 Districts (if any)
+            if (city.districts && city.districts.length > 0) {
+                city.districts.slice(0, 3).forEach(dist => {
+                    html += `<tr class="district-row"><td>  ↳ ${dist.district}</td><td class="text-right">${formatNumber(dist.quantity)}</td></tr>`;
+                });
+            }
+        });
+
+        html += '</tbody></table>';
+        container.innerHTML = html;
+
+        // Add CSS for simple-table if missing (inline or check CSS)
+        // I'll assume CSS handles it or I added generic table styles
+    }
+
+    // --- UTILS ---
+    function formatCompactNumber(num) {
+        if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
+        if (num >= 1000) return (num / 1000).toFixed(1) + 'k';
+        return num.toString();
+    }
+
+
+
+    /**
+     * Get inventory status object
+     */
+    function getInventoryStatus(stock) {
+        if (stock === 0) return { label: 'HẾT HÀNG', color: '#D32F2F', className: 'out-of-stock' };
+        if (stock < 1000) return { label: 'SẮP HẾT', color: '#FF9800', className: 'low-stock' };
+        if (stock < 3000) return { label: 'VỪA ĐỦ', color: '#FFC107', className: 'near-low' };
+        return { label: 'ĐỦ HÀNG', color: '#4CAF50', className: 'in-stock' };
+    }
+
+    /**
+     * Render detail table with pagination and search
+     */
+    function renderDetailTable(data) {
+        if (!data) return;
+
+        const searchTerm = window.appState.productSearch;
+        let displayData = searchTerm
+            ? data.filter(item => item.productName.toLowerCase().includes(searchTerm))
+            : [...data];
+
+        // --- SORTING ---
+        const { column, direction } = window.appState.sortConfig;
+        if (column) {
+            displayData.sort((a, b) => {
+                let valA = a[column];
+                let valB = b[column];
+
+                if (typeof valA === 'string') {
+                    valA = valA.toLowerCase();
+                    valB = valB.toLowerCase();
+                }
+
+                if (valA < valB) return direction === 'asc' ? -1 : 1;
+                if (valA > valB) return direction === 'asc' ? 1 : -1;
+                return 0;
+            });
+        }
+
+        // Update Header UI
+        updateSortIconUI();
+
+        const { currentPage, itemsPerPage } = window.appState.tablePagination;
+        const totalItems = displayData.length;
+        const totalPages = Math.ceil(totalItems / itemsPerPage);
+
+        // Ensure current page is valid
+        const page = Math.min(Math.max(currentPage, 1), totalPages || 1);
+
+        const startIndex = (page - 1) * itemsPerPage;
+        const endIndex = Math.min(startIndex + itemsPerPage, totalItems);
+        const pageData = displayData.slice(startIndex, endIndex);
+
+        const tbody = document.getElementById('detailTableBody');
+        tbody.innerHTML = '';
+
+        if (pageData.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; padding: 30px; color: #999;">Không có sản phẩm nào phù hợp</td></tr>';
+        } else {
+            pageData.forEach(row => {
+                const status = getInventoryStatus(row.currentStock);
+                const tr = document.createElement('tr');
+                if (status.className) tr.className = status.className;
+
+                tr.innerHTML = `
+                    <td>${row.sku}</td>
+                    <td>${row.productName}</td>
+                    <td class="text-right">${formatNumber(row.currentStock)}</td>
+                    <td class="text-right">${formatNumber(row.totalSales)}</td>
+                    <td class="text-right">${row.cancelRate}%</td>
+                    <td class="text-right">${row.avgDailySales.toFixed(2)}</td>
+                    <td class="text-right">${row.estimatedDays.toFixed(1)}</td>
+                    <td class="text-center">
+                        <span class="status-badge" style="background: ${status.color};">${status.label}</span>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // Update Pagination UI
+        updatePaginationUI(totalItems, totalPages, page);
+    }
+
+    /**
+     * Update pagination UI elements
+     */
+    function updatePaginationUI(totalItems, totalPages, currentPage) {
+        const { itemsPerPage } = window.appState.tablePagination;
+        const startIndex = totalItems === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1;
+        const endIndex = Math.min(currentPage * itemsPerPage, totalItems);
+
+        // Update Info
+        const info = document.getElementById('paginationInfo');
+        info.textContent = `Hiển thị ${startIndex} - ${endIndex} trên ${totalItems} sản phẩm`;
+
+        // Update Buttons
+        const buttonsContainer = document.getElementById('paginationButtons');
+        buttonsContainer.innerHTML = '';
+
+        if (totalPages <= 1) return;
+
+        // Prev Button
+        const prevBtn = document.createElement('button');
+        prevBtn.innerHTML = '&lsaquo;';
+        prevBtn.disabled = currentPage === 1;
+        prevBtn.onclick = () => changePage(currentPage - 1);
+        buttonsContainer.appendChild(prevBtn);
+
+        // Page Numbers (Simplified logic: show few pages)
+        let startPage = Math.max(1, currentPage - 2);
+        let endPage = Math.min(totalPages, startPage + 4);
+        if (endPage - startPage < 4) startPage = Math.max(1, endPage - 4);
+
+        for (let i = startPage; i <= endPage; i++) {
+            const btn = document.createElement('button');
+            btn.textContent = i;
+            if (i === currentPage) btn.className = 'active';
+            btn.onclick = () => changePage(i);
+            buttonsContainer.appendChild(btn);
+        }
+
+        // Next Button
+        const nextBtn = document.createElement('button');
+        nextBtn.innerHTML = '&rsaquo;';
+        nextBtn.disabled = currentPage === totalPages;
+        nextBtn.onclick = () => changePage(currentPage + 1);
+        buttonsContainer.appendChild(nextBtn);
+    }
+
+    /**
+     * Change current page and re-render
+     */
+    function changePage(page) {
+        window.appState.tablePagination.currentPage = page;
+        renderDetailTable(window.appState.currentData.detailTable);
+
+        // Scroll to table top for better UX
+        document.getElementById('detailTable').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    /**
+ * Handle header click for sorting
+ */
+    function handleSort(column) {
+        const config = window.appState.sortConfig;
+        const initialDir = (column === 'productName' || column === 'sku') ? 'asc' : 'desc';
+
+        if (config.column === column) {
+            // Cycle: initial -> toggle -> none
+            if (config.direction === initialDir) {
+                config.direction = initialDir === 'asc' ? 'desc' : 'asc';
+            } else {
+                // Reset to default
+                config.column = null;
+                config.direction = null;
+            }
+        } else {
+            // New column, set initial direction
+            config.column = column;
+            config.direction = initialDir;
+        }
+
+        // Reset to page 1
+        window.appState.tablePagination.currentPage = 1;
+
+        // Re-render
+        renderDetailTable(window.appState.currentData.detailTable);
+    }
+
+    /**
+     * Update header icons based on sort state
+     */
+    function updateSortIconUI() {
+        const { column, direction } = window.appState.sortConfig;
+
+        // Reset all headers
+        document.querySelectorAll('th[data-sort]').forEach(th => {
+            th.classList.remove('sort-asc', 'sort-desc');
+        });
+
+        // Set active header
+        const activeTh = document.querySelector(`th[data-sort="${column}"]`);
+        if (activeTh) {
+            activeTh.classList.add(`sort-${direction}`);
+        }
+    }
+
+    // --- SCROLL EFFECTS FOR LISTS ---
+    function initScrollEffects() {
+        const containers = document.querySelectorAll('.chart-list-container, .city-list');
+        containers.forEach(el => {
+            const wrapper = el.parentElement;
+            const hint = wrapper.nextElementSibling;
+
+            el.addEventListener('scroll', () => {
+                const isBottom = el.scrollHeight - el.scrollTop <= el.clientHeight + 10;
+                if (isBottom) {
+                    wrapper.classList.add('scrolled-to-bottom');
+                } else {
+                    wrapper.classList.remove('scrolled-to-bottom');
+                }
+            });
+
+            // Initial check after data is rendered (called within render functions)
+            setTimeout(() => {
+                const hasScroll = el.scrollHeight > el.clientHeight;
+                if (!hasScroll && hint && hint.classList.contains('show-more-hint')) {
+                    hint.style.display = 'none';
+                    wrapper.classList.add('scrolled-to-bottom'); // Hide fade
+                } else if (hint && hint.classList.contains('show-more-hint')) {
+                    hint.style.display = 'block';
+                    wrapper.classList.remove('scrolled-to-bottom');
+                }
+            }, 500);
+        });
+    }
+
+    // Call this inside renderCharts or similar
+    function updateListHints() {
+        initScrollEffects();
+    }
+
+    /**
+     * Show/hide loading overlay
+     */
+    function showLoading(show) {
+        document.getElementById('loadingOverlay').style.display = show ? 'flex' : 'none';
+    }
+
+    /**
+     * Error handler
+     */
+    function onError(error) {
+        console.error('Error:', error);
+        alert('Đã xảy ra lỗi: ' + error);
+        showLoading(false);
+    }
+
+    /**
+     * Format number with thousands separator
+     */
+    function formatNumber(num) {
+        if (!num && num !== 0) return '--';
+        return Math.round(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    }
+
+    /**
+     * Format currency (VND)
+     */
+    function formatCurrency(num) {
+        if (!num && num !== 0) return '--';
+        return formatNumber(num) + ' ₫';
+    }
+
+    /**
+     * Format compact currency (e.g. 1,5 Tỷ ₫)
+     */
+    function formatCompactCurrency(num) {
+        if (!num && num !== 0) return '--';
+        return new Intl.NumberFormat('en-US', {
+            notation: "compact",
+            maximumFractionDigits: 2
+        }).format(num) + ' ₫';
+    }
+</script>

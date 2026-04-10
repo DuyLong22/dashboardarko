@@ -1,0 +1,2363 @@
+<script>
+// ==========================================
+// ARKO KPI PERFORMANCE DASHBOARD — FRONTEND
+// ==========================================
+
+if (typeof ChartDataLabels !== 'undefined') Chart.register(ChartDataLabels);
+
+// ==========================================
+// CSS ZOOM FIX
+// ==========================================
+Chart.register({
+  id: 'cssZoomFix',
+  beforeEvent(chart, args) {
+    const e = args.event;
+    if (!e || !e.native) return;
+    const zoom = parseFloat(getComputedStyle(document.body).zoom || '1');
+    if (!zoom || zoom === 1) return;
+    const rect = chart.canvas.getBoundingClientRect();
+    e.x = e.native.clientX / zoom - rect.left / zoom;
+    e.y = e.native.clientY / zoom - rect.top / zoom;
+  }
+});
+
+// ==========================================
+// GLOBAL STATE
+// ==========================================
+const APP = {
+  rawKPI: null,
+  rawSales: null,
+  version: null,
+  currentPage: 'overview',
+  filters: {
+    dateFrom: null,   // Date object — range start
+    dateTo:   null,   // Date object — range end
+    channel: 'All'
+  },
+  filterOptions: null,
+  chartInstances: {},
+  tableSearch: { ovKPI: '', chAccount: '', saProduct: '', saCustomer: '', saProductDrilldown: '', saCustomerDrilldown: '', chCustomer: '', chProduct: '' },
+  sortState: {
+    ovKPI:               { col: 'actual', dir: 'desc' },
+    chAccount:           { col: 'actual', dir: 'desc' },
+    saProduct:           { col: 'actual', dir: 'desc' },
+    saCustomer:          { col: 'actual', dir: 'desc' },
+    saProductDrilldown:  { col: 'actual', dir: 'desc' },
+    saCustomerDrilldown: { col: 'actual', dir: 'desc' },
+    chCustomer:          { col: 'actual', dir: 'desc' },
+    chProduct:           { col: 'actual', dir: 'desc' }
+  },
+  ovChartView: 'month',
+  salesTrendView: 'month',
+  drilldownProduct: null,
+  drilldownCustomer: null,
+  chDrilldownChannel: null,
+  chDrilldownCustomer: null
+};
+
+// ==========================================
+// INIT
+// ==========================================
+document.addEventListener('DOMContentLoaded', initDashboard);
+
+function initDashboard() {
+  const localVersion = tryGet(() => localStorage.getItem('ARKO_VERSION'));
+  const localKPI     = tryGet(() => JSON.parse(localStorage.getItem('ARKO_KPI')));
+  const localSales   = tryGet(() => JSON.parse(localStorage.getItem('ARKO_SALES')));
+  const localFilters = tryGet(() => JSON.parse(localStorage.getItem('ARKO_FILTERS')));
+
+  if (localKPI && localVersion && localFilters) {
+    APP.rawKPI        = localKPI;
+    APP.rawSales      = localSales;
+    APP.version       = localVersion;
+    APP.filterOptions = localFilters;
+    setDefaultFilters(localFilters);
+    renderCurrentPage();
+    google.script.run
+      .withSuccessHandler(onInitSuccess)
+      .withFailureHandler(onInitError)
+      .getInitialDashboardState(APP.version);
+  } else {
+    showLoading(true);
+    google.script.run
+      .withSuccessHandler(onInitSuccess)
+      .withFailureHandler(onInitError)
+      .getInitialDashboardState(null);
+  }
+}
+
+function onInitSuccess(jsonStr) {
+  try {
+    const res = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr;
+    if (!res || res.status === 'error') throw new Error(res.message || 'Server error');
+    if (res.status === 'not_modified') { showLoading(false); return; }
+    if (res.status === 'success') {
+      APP.rawKPI        = res.rawKPI;
+      APP.rawSales      = res.rawSales;
+      APP.version       = res.version;
+      APP.filterOptions = res.filterOptions;
+      trySet(() => {
+        localStorage.setItem('ARKO_KPI',     JSON.stringify(APP.rawKPI));
+        localStorage.setItem('ARKO_SALES',   JSON.stringify(APP.rawSales));
+        localStorage.setItem('ARKO_VERSION', APP.version);
+        localStorage.setItem('ARKO_FILTERS', JSON.stringify(APP.filterOptions));
+      });
+      setDefaultFilters(res.filterOptions);
+      renderCurrentPage();
+      showLoading(false);
+    }
+  } catch (e) { onInitError(e); }
+}
+
+function onInitError(err) {
+  showLoading(false);
+  showToast('Error loading data: ' + (err.message || err), 'error');
+  console.error('[INIT ERROR]', err);
+}
+
+function tryGet(fn) { try { return fn(); } catch (e) { return null; } }
+function trySet(fn) { try { fn(); } catch (e) {} }
+
+// ==========================================
+// DATE RANGE PICKER STATE
+// ==========================================
+const DRP = {
+  tempFrom:     null,   // Date pending selection
+  tempTo:       null,
+  hover:        null,
+  step:         0,      // 0 = idle, 1 = awaiting end click
+  viewYear:     new Date().getFullYear(),
+  viewMonth:    new Date().getMonth() - 1,
+  activePreset: null
+};
+if (DRP.viewMonth < 0) { DRP.viewMonth = 11; DRP.viewYear--; }
+
+// ==========================================
+// FILTER SETUP
+// ==========================================
+function setDefaultFilters(opts) {
+  if (!opts) return;
+  const years = (opts.years || []).sort();
+  if (years.length) {
+    const latestYear = years[years.length - 1];
+    APP.filters.dateFrom = new Date(latestYear, 0, 1);
+    APP.filters.dateTo   = new Date(latestYear, 11, 31);
+  }
+  updateDrpTriggerLabel();
+}
+
+function handleReset() {
+  const now = new Date();
+  APP.filters.dateFrom = new Date(now.getFullYear(), 0, 1);
+  APP.filters.dateTo   = new Date(now.getFullYear(), 11, 31);
+  APP.filters.channel  = 'All';
+  document.getElementById('filterChannel').value = 'All';
+  updateDrpTriggerLabel();
+  renderCurrentPage();
+  showToast('Filters reset', 'info');
+}
+
+function handleRefresh() {
+  const btn  = document.getElementById('refreshBtn');
+  const icon = btn.querySelector('i');
+  btn.disabled = true;
+  icon.classList.add('fa-spin');
+  trySet(() => localStorage.removeItem('ARKO_VERSION'));
+  google.script.run
+    .withSuccessHandler(() => {
+      APP.version = null;
+      icon.classList.remove('fa-spin');
+      btn.disabled = false;
+      initDashboard();
+      showToast('Data refreshed!', 'success');
+    })
+    .withFailureHandler(err => {
+      icon.classList.remove('fa-spin');
+      btn.disabled = false;
+      showToast('Refresh error: ' + err.message, 'error');
+    })
+    .clearAllCaches();
+}
+
+document.getElementById('filterChannel').addEventListener('change', function() {
+  APP.filters.channel = this.value;
+  renderCurrentPage();
+});
+
+// ==========================================
+// DRP — TRIGGER LABEL
+// ==========================================
+function updateDrpTriggerLabel() {
+  const el = document.getElementById('drp-trigger-label');
+  if (!el) return;
+  const { dateFrom, dateTo } = APP.filters;
+  if (dateFrom && dateTo) {
+    el.textContent = `${fmtD(dateFrom)} – ${fmtD(dateTo)}`;
+  } else if (dateFrom) {
+    el.textContent = `From ${fmtD(dateFrom)}`;
+  } else {
+    el.textContent = 'Select date range';
+  }
+}
+
+function fmtD(d) {
+  if (!d) return '--';
+  return `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`;
+}
+
+function getDateRangeLabel() {
+  const { dateFrom, dateTo } = APP.filters;
+  if (!dateFrom && !dateTo) return 'All Time';
+  if (dateFrom && dateTo && dateFrom.getFullYear() === dateTo.getFullYear()) return String(dateFrom.getFullYear());
+  if (dateFrom && dateTo) return `${dateFrom.getFullYear()}–${dateTo.getFullYear()}`;
+  return 'Custom';
+}
+
+function getPrevYearLabel() {
+  const { dateFrom } = APP.filters;
+  return dateFrom ? String(dateFrom.getFullYear() - 1) : 'Prev Year';
+}
+
+// ==========================================
+// DRP — OPEN / CLOSE
+// ==========================================
+function drpOpen() {
+  DRP.tempFrom = APP.filters.dateFrom ? new Date(APP.filters.dateFrom) : null;
+  DRP.tempTo   = APP.filters.dateTo   ? new Date(APP.filters.dateTo)   : null;
+  DRP.hover    = null;
+  DRP.step     = 0;
+  DRP.activePreset = null;
+  if (DRP.tempFrom) {
+    DRP.viewYear  = DRP.tempFrom.getFullYear();
+    DRP.viewMonth = DRP.tempFrom.getMonth();
+  } else {
+    const now = new Date();
+    DRP.viewYear  = now.getFullYear();
+    DRP.viewMonth = now.getMonth() - 1;
+    if (DRP.viewMonth < 0) { DRP.viewMonth = 11; DRP.viewYear--; }
+  }
+  const modal = document.getElementById('drp-modal');
+  modal.classList.remove('hidden');
+  modal.classList.add('open');
+  document.getElementById('drp-trigger-btn').classList.add('active');
+  drpUpdateRangeDisplay();
+  drpRenderCalendars();
+  drpSyncPresets();
+  drpUpdateApplyBtn();
+}
+
+function drpCancel() {
+  document.getElementById('drp-modal').classList.add('hidden');
+  document.getElementById('drp-modal').classList.remove('open');
+  document.getElementById('drp-trigger-btn').classList.remove('active');
+}
+
+function drpApplyAndClose() {
+  if (!DRP.tempFrom) return;
+  APP.filters.dateFrom = new Date(DRP.tempFrom);
+  APP.filters.dateTo   = DRP.tempTo ? new Date(DRP.tempTo) : new Date(DRP.tempFrom);
+  updateDrpTriggerLabel();
+  drpCancel();
+  renderCurrentPage();
+}
+
+// ==========================================
+// DRP — NAVIGATION
+// ==========================================
+function drpNav(delta) {
+  DRP.viewMonth += delta;
+  if (DRP.viewMonth > 11) { DRP.viewMonth = 0;  DRP.viewYear++; }
+  if (DRP.viewMonth < 0)  { DRP.viewMonth = 11; DRP.viewYear--; }
+  drpRenderCalendars();
+}
+
+// ==========================================
+// DRP — PRESETS
+// ==========================================
+function drpPreset(name) {
+  const today = new Date(); today.setHours(0,0,0,0);
+  let from, to;
+  switch (name) {
+    case 'today':     from = to = new Date(today); break;
+    case 'yesterday': { const d=new Date(today); d.setDate(d.getDate()-1); from=to=d; break; }
+    case 'last7':     { from=new Date(today); from.setDate(today.getDate()-6); to=new Date(today); break; }
+    case 'last30':    { from=new Date(today); from.setDate(today.getDate()-29); to=new Date(today); break; }
+    case 'thisMonth': { from=new Date(today.getFullYear(),today.getMonth(),1); to=new Date(today); break; }
+    case 'lastMonth': { from=new Date(today.getFullYear(),today.getMonth()-1,1); to=new Date(today.getFullYear(),today.getMonth(),0); break; }
+    case 'thisYear':  { from=new Date(today.getFullYear(),0,1); to=new Date(today.getFullYear(),11,31); break; }
+    case 'lastYear':  { from=new Date(today.getFullYear()-1,0,1); to=new Date(today.getFullYear()-1,11,31); break; }
+    case 'max': {
+      const years = (APP.filterOptions?.years || []).sort();
+      if (years.length) { from=new Date(years[0],0,1); to=new Date(years[years.length-1],11,31); }
+      break;
+    }
+    default: return;
+  }
+  if (!from) return;
+  DRP.tempFrom = from; DRP.tempTo = to || from;
+  DRP.step = 0; DRP.activePreset = name;
+  DRP.viewYear = from.getFullYear(); DRP.viewMonth = from.getMonth();
+  drpUpdateRangeDisplay(); drpRenderCalendars(); drpSyncPresets(); drpUpdateApplyBtn();
+}
+
+// ==========================================
+// DRP — DAY INTERACTION
+// ==========================================
+function drpDayClick(year, month, day) {
+  const clicked = new Date(year, month, day); clicked.setHours(0,0,0,0);
+  if (DRP.step === 0) {
+    DRP.tempFrom = clicked; DRP.tempTo = null; DRP.step = 1; DRP.activePreset = null;
+  } else {
+    if (clicked < DRP.tempFrom) { DRP.tempTo = new Date(DRP.tempFrom); DRP.tempFrom = clicked; }
+    else { DRP.tempTo = clicked; }
+    DRP.step = 0; DRP.activePreset = null;
+  }
+  drpUpdateRangeDisplay(); drpRenderCalendars(); drpSyncPresets(); drpUpdateApplyBtn();
+}
+
+function drpDayHover(year, month, day) {
+  if (DRP.step !== 1) return;
+  const newHoverTs = new Date(year, month, day).getTime();
+  // Only re-render if hovered day actually changed — stops rapid oscillation
+  if (DRP.hover && DRP.hover.getTime() === newHoverTs) return;
+  DRP.hover = new Date(year, month, day);
+  drpRenderCalendars();
+}
+
+function drpCalLeave() {
+  // Called on container mouseleave — mouse genuinely left the calendar area
+  if (DRP.step !== 1) return;
+  DRP.hover = null;
+  drpRenderCalendars();
+}
+
+// ==========================================
+// DRP — RENDER CALENDARS
+// ==========================================
+function drpUpdateRangeDisplay() {
+  const el = document.getElementById('drp-range-display');
+  if (!el) return;
+  if (DRP.tempFrom && DRP.tempTo) el.textContent = `${fmtD(DRP.tempFrom)} — ${fmtD(DRP.tempTo)}`;
+  else if (DRP.tempFrom) el.textContent = `${fmtD(DRP.tempFrom)} — ...`;
+  else el.textContent = 'Click a start date';
+}
+
+function drpUpdateApplyBtn() {
+  const btn = document.getElementById('drp-apply-btn');
+  if (btn) btn.disabled = !DRP.tempFrom;
+}
+
+function drpSyncPresets() {
+  document.querySelectorAll('.drp-preset').forEach(b =>
+    b.classList.toggle('active', b.dataset.preset === DRP.activePreset));
+}
+
+function drpRenderCalendars() {
+  drpRenderMonth('drp-cal-left', DRP.viewYear, DRP.viewMonth);
+  let rY = DRP.viewYear, rM = DRP.viewMonth + 1;
+  if (rM > 11) { rM = 0; rY++; }
+  drpRenderMonth('drp-cal-right', rY, rM);
+}
+
+function drpRenderMonth(containerId, year, month) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const WD     = ['MON','TUE','WED','THU','FRI','SAT','SUN'];
+  const todayTs = (() => { const d=new Date(); d.setHours(0,0,0,0); return d.getTime(); })();
+  const fromTs  = DRP.tempFrom ? DRP.tempFrom.getTime() : null;
+  const toTs    = DRP.tempTo   ? DRP.tempTo.getTime()   : null;
+  const hoverTs = DRP.hover    ? DRP.hover.getTime()    : null;
+  const firstDay = new Date(year, month, 1);
+  const lastDate = new Date(year, month + 1, 0).getDate();
+  const startOffset = (firstDay.getDay() + 6) % 7;
+
+  let html = `<div class="drp-cal-header">${MONTHS[month]} ${year}</div>`;
+  html += '<div class="drp-cal-weekdays">' + WD.map(d=>`<div class="drp-cal-weekday">${d}</div>`).join('') + '</div>';
+  html += '<div class="drp-cal-days">';
+  for (let i=0; i<startOffset; i++) html += '<div class="drp-day drp-day-empty"></div>';
+
+  for (let d=1; d<=lastDate; d++) {
+    const cellTs = new Date(year, month, d).getTime();
+    const cls = ['drp-day'];
+    if (cellTs === todayTs) cls.push('drp-day-today');
+
+    if (fromTs !== null && toTs !== null) {
+      if (cellTs === fromTs) cls.push('drp-start');
+      if (cellTs === toTs)   cls.push('drp-end');
+      if (cellTs > fromTs && cellTs < toTs) cls.push('drp-in-range');
+    }
+    if (DRP.step === 1 && fromTs !== null && hoverTs !== null) {
+      const lo = Math.min(fromTs, hoverTs), hi = Math.max(fromTs, hoverTs);
+      if (cellTs === lo) { cls.push('drp-start'); const ti = cls.indexOf('drp-day-today'); if(ti>-1) cls.splice(ti,1); }
+      if (cellTs === hi) { cls.push('drp-end');   const ti = cls.indexOf('drp-day-today'); if(ti>-1) cls.splice(ti,1); }
+      if (cellTs > lo && cellTs < hi) cls.push('drp-preview');
+    }
+    if (fromTs !== null && !DRP.tempTo && DRP.step === 0 && cellTs === fromTs) cls.push('drp-solo');
+
+    html += `<div class="${cls.join(' ')}"
+      onclick="drpDayClick(${year},${month},${d})"
+      onmouseenter="drpDayHover(${year},${month},${d})">${d}</div>`;
+  }
+  const trailing = (7 - ((startOffset + lastDate) % 7)) % 7;
+  for (let i=0; i<trailing; i++) html += '<div class="drp-day drp-day-empty"></div>';
+  html += '</div>';
+  el.innerHTML = html;
+}
+
+// ==========================================
+// PAGE NAVIGATION
+// ==========================================
+function switchPage(page) {
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('[data-page]').forEach(t => {
+    if (t.dataset.page === page) t.classList.add('active');
+  });
+  ['overview', 'channel', 'sales'].forEach(p => {
+    const el = document.getElementById('page-' + p);
+    if (el) el.classList.toggle('hidden', p !== page);
+  });
+  APP.currentPage = page;
+  renderCurrentPage();
+}
+
+function renderCurrentPage() {
+  if (!APP.rawKPI && !APP.rawSales) return;
+  if (APP.currentPage === 'overview') renderOverview();
+  else if (APP.currentPage === 'channel') renderChannelPage();
+  else if (APP.currentPage === 'sales')   renderSalesPage();
+}
+
+// ==========================================
+// DATA FILTERING HELPERS
+// ==========================================
+function getFilteredKPI(extraChannel) {
+  if (!APP.rawKPI) return [];
+  const { data, cols } = APP.rawKPI;
+  const { dateFrom, dateTo, channel } = APP.filters;
+  const chFilter = extraChannel || channel;
+  return data.filter(row => {
+    const dt = row[cols.MONTH];
+    if (!dt) return false;
+    const d = dt instanceof Date ? dt : new Date(dt);
+    if (isNaN(d)) return false;
+    if (dateFrom) {
+      const monthEnd = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+      if (monthEnd < dateFrom) return false;
+    }
+    if (dateTo) {
+      const monthStart = new Date(d.getFullYear(), d.getMonth(), 1);
+      if (monthStart > dateTo) return false;
+    }
+    if (chFilter && chFilter !== 'All') {
+      if (row[cols.CHANNEL] !== chFilter) return false;
+    }
+    return true;
+  });
+}
+
+function getFilteredSales(dateFromOverride, dateToOverride) {
+  if (!APP.rawSales) return [];
+  const { data, cols } = APP.rawSales;
+  const { channel }    = APP.filters;
+  const dfrom = (dateFromOverride !== undefined) ? dateFromOverride : APP.filters.dateFrom;
+  const dto   = (dateToOverride   !== undefined) ? dateToOverride   : APP.filters.dateTo;
+  return data.filter(row => {
+    if (dfrom || dto) {
+      const dateStr = row[cols.DATE];
+      if (!dateStr) return false;
+      const d = new Date(dateStr + 'T00:00:00');
+      if (isNaN(d)) return false;
+      if (dfrom && d < dfrom) return false;
+      if (dto) {
+        const dtoEnd = new Date(dto.getFullYear(), dto.getMonth(), dto.getDate(), 23, 59, 59);
+        if (d > dtoEnd) return false;
+      }
+    }
+    if (channel && channel !== 'All') {
+      const ch = (row[cols.CHANNEL] || '').toString().trim();
+      if (ch !== channel) return false;
+    }
+    return true;
+  });
+}
+
+function getFilteredSalesPrevYear() {
+  const { dateFrom, dateTo } = APP.filters;
+  if (!dateFrom && !dateTo) return [];
+  const from = dateFrom ? new Date(dateFrom.getFullYear()-1, dateFrom.getMonth(), dateFrom.getDate()) : null;
+  const to   = dateTo   ? new Date(dateTo.getFullYear()-1,   dateTo.getMonth(),   dateTo.getDate())   : null;
+  return getFilteredSales(from, to);
+}
+
+function sumSales(rows, cols) {
+  let rev = 0, gs = 0, disc = 0, qty = 0, totalPayment = 0;
+  const custs = new Set();
+  rows.forEach(r => {
+    rev          += parseFloat(r[cols.NET_REVENUE])   || 0;
+    gs           += parseFloat(r[cols.GROSS_SALES])   || 0;
+    disc         += parseFloat(r[cols.DISCOUNT])      || 0;
+    qty          += parseFloat(r[cols.TOTAL_QTY])     || 0;
+    totalPayment += parseFloat(r[cols.TOTAL_PAYMENT]) || 0;
+    const c = r[cols.CUST_FORMATTED] || r[cols.CUST_NAME];
+    if (c) custs.add(c.toString().trim());
+  });
+  return { rev, gs, disc, qty, custCount: custs.size, totalPayment };
+}
+
+// ==========================================
+// NEW: KPI / SALES MAPPING HELPERS
+// ==========================================
+
+/**
+ * Build a Set of known ECOMMERCE account codes from the KPI sheet.
+ * "Other" is excluded from this set — it acts as the catch-all bucket.
+ * Only relevant for the ECOMMERCE channel (other channels match at channel level).
+ */
+function buildKpiEcommerceAccountSet(kpiRows, kc) {
+  const set = new Set();
+  kpiRows.forEach(r => {
+    if ((r[kc.CHANNEL] || '').trim() !== 'ECOMMERCE') return;
+    if (r[kc.TYPE] !== 'KPI') return;
+    const ac = (r[kc.ACCOUNT] || '').toString().trim();
+    if (ac && ac.toLowerCase() !== 'other') set.add(ac);
+  });
+  return set;
+}
+
+/**
+ * Aggregate KPI targets into a unified map.
+ *
+ * ECOMMERCE  → key = "ECOMMERCE||<account>"   (e.g. "ECOMMERCE||SHOPEE-AP")
+ * GT / MT    → key = "<channel>"              (e.g. "GT", "MT")
+ *
+ * For non-ECOMMERCE channels, all account rows in the KPI sheet are summed
+ * into a single channel-level key — per business rule.
+ */
+function buildKpiMap(kpiRows, kc) {
+  const map = {};
+  kpiRows.forEach(r => {
+    if (r[kc.TYPE] !== 'KPI') return;
+    const ch  = (r[kc.CHANNEL] || '').trim();
+    const val = parseFloat(r[kc.REV_VAT]) || 0;
+    if (!ch) return;
+
+    if (ch === 'ECOMMERCE') {
+      const ac  = (r[kc.ACCOUNT] || '').toString().trim() || 'Other';
+      const key = `ECOMMERCE||${ac}`;
+      map[key]  = (map[key] || 0) + val;
+    } else {
+      // GT, MT, and any other channel: aggregate at channel level
+      map[ch] = (map[ch] || 0) + val;
+    }
+  });
+  return map;
+}
+
+/**
+ * Aggregate actual sales (col X — Tổng thanh toán) into a unified map
+ * that mirrors the structure of buildKpiMap().
+ *
+ * ECOMMERCE  → uses col D (Mã khách hàng / CUST_CODE) as the account key.
+ *              Codes that do NOT exist in ecomAccountSet are bucketed as "Other".
+ *              Key = "ECOMMERCE||<account>"
+ *
+ * GT / MT    → col Z (Phân loại khách hàng) is used directly.
+ *              No account breakdown.  Key = "<channel>"
+ *
+ * @param {Array}  salesRows       - pre-filtered sales rows
+ * @param {Object} sc              - SALES_COLS indices
+ * @param {Set}    ecomAccountSet  - known ECOMMERCE account codes (no "Other")
+ */
+function buildSalesActualMap(salesRows, sc, ecomAccountSet) {
+  const map = {};
+  salesRows.forEach(r => {
+    const ch      = (r[sc.CHANNEL] || '').trim();
+    const payment = parseFloat(r[sc.TOTAL_PAYMENT]) || 0;
+    if (!ch) return;
+
+    if (ch === 'ECOMMERCE') {
+      // Match Sales col D (CUST_CODE) against known KPI account codes
+      const custCode = (r[sc.CUST_CODE] || '').toString().trim();
+      const accKey   = ecomAccountSet.has(custCode) ? custCode : 'Other';
+      const key      = `ECOMMERCE||${accKey}`;
+      map[key]       = (map[key] || 0) + payment;
+    } else {
+      // GT, MT: channel-level only
+      map[ch] = (map[ch] || 0) + payment;
+    }
+  });
+  return map;
+}
+
+/**
+ * Convenience: sum all actual values in salesActualMap for a given channel.
+ * Works for both ECOMMERCE (iterates "ECOMMERCE||*" keys) and GT/MT (single key).
+ */
+function sumActualForChannel(salesActualMap, channel) {
+  if (channel === 'ECOMMERCE') {
+    return Object.entries(salesActualMap)
+      .filter(([k]) => k.startsWith('ECOMMERCE||'))
+      .reduce((s, [, v]) => s + v, 0);
+  }
+  return salesActualMap[channel] || 0;
+}
+
+/**
+ * Convenience: sum all KPI values in kpiMap for a given channel.
+ */
+function sumKpiForChannel(kpiMap, channel) {
+  if (channel === 'ECOMMERCE') {
+    return Object.entries(kpiMap)
+      .filter(([k]) => k.startsWith('ECOMMERCE||'))
+      .reduce((s, [, v]) => s + v, 0);
+  }
+  return kpiMap[channel] || 0;
+}
+
+// ==========================================
+// LEGACY HELPERS (kept for chart functions)
+// ==========================================
+
+/** Monthly actual (col X) from sales, optionally filtered by channel (col Z). */
+function getSalesActualMonthly(salesRows, sc, channelFilter) {
+  const map = {};
+  salesRows.forEach(r => {
+    if (channelFilter && channelFilter !== 'All' &&
+        (r[sc.CHANNEL] || '').trim() !== channelFilter) return;
+    const m = r[sc.MONTH_NUM];
+    if (!m) return;
+    map[m] = (map[m] || 0) + (parseFloat(r[sc.TOTAL_PAYMENT]) || 0);
+  });
+  return map;
+}
+
+/** Channel-level actual (col X) from sales — used by donut chart. */
+function getSalesActualByChannel(salesRows, sc) {
+  const map = {};
+  salesRows.forEach(r => {
+    const ch = (r[sc.CHANNEL] || '').trim();
+    if (!ch) return;
+    map[ch] = (map[ch] || 0) + (parseFloat(r[sc.TOTAL_PAYMENT]) || 0);
+  });
+  return map;
+}
+
+// ==========================================
+// SPARKLINE BUILDER
+// ==========================================
+function buildSparkPath(values) {
+  if (!values || values.length < 2) return { linePath: 'M5 20 L95 20', areaPath: 'M5 20 L95 20 V40 H5 Z' };
+  const min = Math.min(...values), max = Math.max(...values);
+  const range = max - min || 1;
+  const xP = 6, yP = 5, h = 40, w = 100;
+  const pts = values.map((v, i) => ({
+    x: xP + (i / (values.length - 1)) * (w - xP * 2),
+    y: yP + (1 - (v - min) / range) * (h - yP * 2)
+  }));
+  let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+    const c1x = p1.x + (p2.x - p0.x) / 6, c1y = p1.y + (p2.y - p0.y) / 6;
+    const c2x = p2.x - (p3.x - p1.x) / 6, c2y = p2.y - (p3.y - p1.y) / 6;
+    d += ` C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  return { linePath: d, areaPath: d + ` V ${h} H ${pts[0].x.toFixed(1)} Z` };
+}
+
+function drawSparkline(svgId, values, stroke, gradId) {
+  const svg = document.getElementById(svgId);
+  if (!svg) return;
+  const { linePath, areaPath } = buildSparkPath(values);
+  svg.querySelectorAll('path').forEach(p => p.remove());
+  const ns   = 'http://www.w3.org/2000/svg';
+  const area = document.createElementNS(ns, 'path');
+  area.setAttribute('d', areaPath);
+  area.setAttribute('fill', `url(#${gradId})`);
+  const line = document.createElementNS(ns, 'path');
+  line.setAttribute('d', linePath);
+  line.setAttribute('fill', 'none');
+  line.setAttribute('stroke', stroke);
+  line.setAttribute('stroke-width', '2');
+  line.setAttribute('vector-effect', 'non-scaling-stroke');
+  svg.appendChild(area);
+  svg.appendChild(line);
+}
+
+function monthlyTotals(rows, cols, field) {
+  const map = {};
+  rows.forEach(r => {
+    const mo = r[cols.MONTH_NUM];
+    if (!mo) return;
+    map[mo] = (map[mo] || 0) + (parseFloat(r[field]) || 0);
+  });
+  return Array.from({ length: 12 }, (_, i) => map[i + 1] || 0);
+}
+
+// ==========================================
+// FORMAT HELPERS
+// ==========================================
+function fmtB(v) {
+  if (v === null || v === undefined || isNaN(v)) return '--';
+  const abs = Math.abs(v);
+  if (abs >= 1e9) return (v / 1e9).toFixed(2) + 'B';
+  if (abs >= 1e6) return (v / 1e6).toFixed(1) + 'M';
+  if (abs >= 1e3) return (v / 1e3).toFixed(1) + 'K';
+  return Math.round(v).toString();
+}
+
+function fmtShort(v) {
+  if (v === null || v === undefined || isNaN(v)) return '--';
+  const abs = Math.abs(v);
+  if (abs >= 1e9) return (v / 1e9).toFixed(1) + 'B';
+  if (abs >= 1e6) return (v / 1e6).toFixed(1) + 'M';
+  if (abs >= 1e3) return (v / 1e3).toFixed(1) + 'K';
+  return Math.round(v).toString();
+}
+
+function fmtPct(v) {
+  if (v === null || v === undefined || isNaN(v) || !isFinite(v)) return '--';
+  return (v >= 0 ? '+' : '') + v.toFixed(1) + '%';
+}
+
+function fmtGrowth(gr) {
+  if (!isFinite(gr) || isNaN(gr)) return gr === Infinity ? '∞ NEW' : '--';
+  const arrow = gr >= 0 ? '▲' : '▼';
+  return `${arrow} ${Math.abs(gr).toFixed(1)}%`;
+}
+
+function growthRate(curr, prev) {
+  if (!prev || prev === 0) return curr > 0 ? Infinity : 0;
+  return ((curr - prev) / Math.abs(prev)) * 100;
+}
+
+function growthClass(gr) {
+  if (!isFinite(gr) || isNaN(gr)) return 'pct-neutral';
+  return gr >= 0 ? 'pct-pos' : 'pct-neg';
+}
+
+function achClass(pct) {
+  if (pct === null || pct === undefined) return 'pct-neutral';
+  if (pct >= 100) return 'pct-pos';
+  if (pct >= 80)  return 'pct-warn';
+  return 'pct-neg';
+}
+
+function barColor(pct) {
+  if (pct >= 100) return 'over100';
+  if (pct >= 80)  return 'near100';
+  if (pct >= 50)  return 'mid';
+  return 'under70';
+}
+
+function achBadgeText(pct) {
+  if (!isFinite(pct)) return 'N/A';
+  if (pct >= 100) return `▲ ${pct.toFixed(1)}%`;
+  return `${pct.toFixed(1)}%`;
+}
+
+function achBadgeClass(pct) {
+  if (pct >= 100) return 'up';
+  if (pct >= 80)  return 'warn';
+  return 'down';
+}
+
+function tierBadge(tier) {
+  const m = { 'High': 'tier-high', 'Mid': 'tier-mid', 'Low': 'tier-low', 'Very Low': 'tier-vlow', 'New': 'tier-new' };
+  return `<span class="badge ${m[tier] || 'tier-new'}">${tier}</span>`;
+}
+
+function escapeHtml(s) {
+  if (typeof s !== 'string') s = String(s || '');
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function computeTier(gr, prev) {
+  if (prev === 0 || prev === null || prev === undefined) return 'New';
+  if (!isFinite(gr) || isNaN(gr)) return '--';
+  if (gr >= 20)  return 'High';
+  if (gr >= 5)   return 'Mid';
+  if (gr >= -10) return 'Low';
+  return 'Very Low';
+}
+
+// ==========================================
+// CHART MANAGER
+// ==========================================
+function renderChart(id, config) {
+  if (APP.chartInstances[id]) { APP.chartInstances[id].destroy(); delete APP.chartInstances[id]; }
+  const canvas = document.getElementById(id);
+  if (!canvas) return;
+  APP.chartInstances[id] = new Chart(canvas, config);
+}
+
+// ==========================================
+// SORT HELPERS
+// ==========================================
+function sortRows(rows, sortState) {
+  const { col, dir } = sortState;
+  rows.sort((a, b) => {
+    let va = a[col], vb = b[col];
+    if (typeof va === 'string') va = va.toLowerCase();
+    if (typeof vb === 'string') vb = vb.toLowerCase();
+    if (va === null || va === undefined || !isFinite(va) || isNaN(va)) return 1;
+    if (vb === null || vb === undefined || !isFinite(vb) || isNaN(vb)) return -1;
+    return dir === 'asc'
+      ? (va < vb ? -1 : va > vb ? 1 : 0)
+      : (va > vb ? -1 : va < vb ? 1 : 0);
+  });
+}
+
+function toggleSort(key, col) {
+  const s = APP.sortState[key];
+  if (s.col === col) {
+    s.dir = s.dir === 'asc' ? 'desc' : 'asc';
+  } else {
+    s.col = col;
+    s.dir = typeof col === 'string' && ['channel','account','customer','product','tier'].includes(col) ? 'asc' : 'desc';
+  }
+}
+
+function onTableSearch(key, val) {
+  APP.tableSearch[key] = (val || '').trim().toLowerCase();
+  if      (key === 'ovKPI')              renderOvKPITable();
+  else if (key === 'chAccount')          renderChAccountTable();
+  else if (key === 'saProduct')          renderSaProductTable();
+  else if (key === 'saCustomer')         renderSaCustomerTable();
+  else if (key === 'saProductDrilldown'  && APP.drilldownProduct)  openSaProductDrilldown(APP.drilldownProduct);
+  else if (key === 'saCustomerDrilldown' && APP.drilldownCustomer) openSaCustomerDrilldown(APP.drilldownCustomer);
+  else if (key === 'chCustomer'  && APP.chDrilldownChannel)  openChCustomerDrilldown(APP.chDrilldownChannel);
+  else if (key === 'chProduct'   && APP.chDrilldownCustomer) openChProductDrilldown(APP.chDrilldownCustomer);
+}
+
+// ==========================================
+// ============ OVERVIEW PAGE ==============
+// ==========================================
+
+function renderOverview() {
+  if (!APP.rawKPI || !APP.rawSales) return;
+  const kc = APP.rawKPI.cols;
+  const sc = APP.rawSales.cols;
+
+  const kpiRows   = getFilteredKPI();
+  const salesRows = getFilteredSales();
+
+  // Build structured maps using new logic
+  const ecomAccountSet  = buildKpiEcommerceAccountSet(kpiRows, kc);
+  const kpiMap          = buildKpiMap(kpiRows, kc);
+  const salesActualMap  = buildSalesActualMap(salesRows, sc, ecomAccountSet);
+
+  const totalKPI    = Object.values(kpiMap).reduce((s, v) => s + v, 0);
+  const totalActual = Object.values(salesActualMap).reduce((s, v) => s + v, 0);
+  const achPct      = totalKPI ? (totalActual / totalKPI) * 100 : 0;
+
+  // Prior year actual — same date range shifted back 1 year
+  const prevSalesRows      = getFilteredSalesPrevYear();
+  const prevSalesActualMap = buildSalesActualMap(prevSalesRows, sc, ecomAccountSet);
+  const prevYearActual     = Object.values(prevSalesActualMap).reduce((s, v) => s + v, 0);
+
+  // Qty from sales
+  const { qty: totalQty } = sumSales(salesRows, sc);
+  const { qty: prevQty }  = sumSales(prevSalesRows, sc);
+  const yoyGr = growthRate(totalActual, prevYearActual);
+  const qtyGr = growthRate(totalQty, prevQty);
+
+  // Sparklines: monthly totalPayment from current sales
+  const moActualMap = getSalesActualMonthly(salesRows, sc);
+  const sparkActual = [1,2,3,4,5,6,7,8,9,10,11,12]
+    .map(m => moActualMap[m] || 0)
+    .filter(v => v > 0);
+  const salesSparkQty = monthlyTotals(salesRows, sc, sc.TOTAL_QTY).filter(v => v > 0);
+
+  // Card 1: Total Actual Revenue + KPI Achievement
+  setKPICard(
+    'ov-kpiRev',
+    fmtB(totalActual),
+    `KPI: ${fmtB(totalKPI)} · Ach: ${achPct.toFixed(1)}%`,
+    fmtB(totalKPI),
+    achBadgeClass(achPct),
+    achBadgeText(achPct),
+    'ov-kpiRevSpark', sparkActual, '#22C55E', 'sg1'
+  );
+  const achBarEl = document.getElementById('ov-kpiRevAchBar');
+  const achPctEl = document.getElementById('ov-kpiRevAchPct');
+  if (achBarEl) achBarEl.style.width = Math.min(achPct, 100) + '%';
+  if (achPctEl) {
+    achPctEl.textContent = achPct.toFixed(1) + '%';
+    achPctEl.className   = 'kpi-ach-inline ' + achBadgeClass(achPct);
+  }
+
+  // Card 2: YoY Revenue Growth
+  setKPICard(
+    'ov-kpiYoy',
+    fmtPct(yoyGr),
+    `Prev Year (${getPrevYearLabel()}): ${fmtB(prevYearActual)}`,
+    fmtB(prevYearActual),
+    isFinite(yoyGr) ? (yoyGr >= 0 ? 'up' : 'down') : 'flat',
+    isFinite(yoyGr) ? fmtPct(yoyGr) : 'N/A',
+    'ov-kpiYoySpark', sparkActual, '#FBBF24', 'sg3'
+  );
+
+  // Card 3: Total Qty Sold
+  setKPICard(
+    'ov-kpiQty',
+    totalQty.toLocaleString('vi-VN', { maximumFractionDigits: 0 }),
+    '',
+    prevQty.toLocaleString('vi-VN', { maximumFractionDigits: 0 }),
+    qtyGr >= 0 ? 'up' : 'down',
+    fmtPct(qtyGr),
+    'ov-kpiQtySpark', salesSparkQty, '#2DD4BF', 'sg4'
+  );
+
+  renderOvMainChart();
+  renderOvAchievement(kpiRows, kc, salesRows, sc);
+  renderOvKPITable();
+}
+
+function setKPICard(prefix, value, sub, footVal, badgeClass, badgeText, sparkId, sparkVals, stroke, gradId) {
+  const valEl    = document.getElementById(prefix + 'Value');
+  const subEl    = document.getElementById(prefix + 'Sub');
+  const targetEl = document.getElementById(prefix + 'Target');
+  const prevEl   = document.getElementById(prefix + 'Prev');
+  const badgeEl  = document.getElementById(prefix + 'Badge');
+  if (valEl)    valEl.textContent    = value;
+  if (subEl)    subEl.textContent    = sub || '';
+  if (targetEl) targetEl.textContent = footVal || '';
+  if (prevEl)   prevEl.textContent   = footVal || '';
+  if (badgeEl)  { badgeEl.textContent = badgeText; badgeEl.className = 'kpi-badge ' + (badgeClass || 'flat'); }
+  if (sparkVals.length > 1) drawSparkline(sparkId, sparkVals, stroke, gradId);
+}
+
+// ==========================================
+// OVERVIEW MAIN CHART
+// ==========================================
+function setOvChartView(view) {
+  APP.ovChartView = view;
+  document.getElementById('ov-btnMonth').classList.toggle('active', view === 'month');
+  document.getElementById('ov-btnCum').classList.toggle('active',   view === 'cumulative');
+  renderOvMainChart();
+}
+
+function renderOvMainChart() {
+  if (!APP.rawKPI || !APP.rawSales) return;
+  const kc = APP.rawKPI.cols;
+  const sc = APP.rawSales.cols;
+  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+  // KPI monthly: aggregate all KPI rows by month (all channels)
+  const kpiMap = {};
+  getFilteredKPI().forEach(r => {
+    if (r[kc.TYPE] !== 'KPI') return;
+    const dt = r[kc.MONTH] instanceof Date ? r[kc.MONTH] : new Date(r[kc.MONTH]);
+    if (isNaN(dt)) return;
+    const m = dt.getMonth() + 1;
+    kpiMap[m] = (kpiMap[m] || 0) + (parseFloat(r[kc.REV_VAT]) || 0);
+  });
+
+  // Actual monthly: col X from sales (all channels)
+  const actualMap  = getSalesActualMonthly(getFilteredSales(), sc);
+  const prevActMap = getSalesActualMonthly(getFilteredSalesPrevYear(), sc);
+
+  const allMonths = Array.from(new Set([
+    ...Object.keys(kpiMap),
+    ...Object.keys(actualMap)
+  ])).map(Number).sort((a, b) => a - b);
+
+  if (allMonths.length === 0) return;
+
+  let labels     = allMonths.map(m => MONTHS[m - 1]);
+  let kpiVals    = allMonths.map(m => kpiMap[m]    || null);
+  let actualVals = allMonths.map(m => actualMap[m] || 0);
+  let prevVals   = allMonths.map(m => prevActMap[m] || null);
+
+  if (APP.ovChartView === 'cumulative') {
+    let cumK = 0, cumA = 0, cumP = 0;
+    kpiVals    = kpiVals.map(v    => { cumK += v || 0; return cumK; });
+    actualVals = actualVals.map(v => { cumA += v || 0; return cumA; });
+    prevVals   = prevVals.map(v   => { cumP += v || 0; return cumP || null; });
+  }
+
+  const legendEl = document.getElementById('ov-mainLegend');
+  if (legendEl) {
+    legendEl.innerHTML = `
+      <div class="legend-item"><div class="legend-swatch" style="background:rgba(34,197,94,0.25);border:1px solid rgba(34,197,94,0.5);"></div><span>KPI</span></div>
+      <div class="legend-item"><div class="legend-swatch" style="background:#22C55E;"></div><span>Actual (Tổng TT)</span></div>
+      <div class="legend-item"><div class="legend-line" style="border-top-color:#FBBF24;"></div><span>${getPrevYearLabel()}</span></div>`;
+  }
+
+  renderChart('ov-mainChart', {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        {
+          type: 'bar', label: 'KPI Target', data: kpiVals,
+          backgroundColor: 'rgba(34,197,94,0.18)', borderColor: 'rgba(34,197,94,0.45)',
+          borderWidth: 1, borderRadius: 4, datalabels: { display: false }
+        },
+        {
+          type: 'line', label: 'Prior Year', data: prevVals,
+          borderColor: '#FBBF24', borderDash: [6, 4], borderWidth: 2,
+          pointRadius: 3, pointBackgroundColor: '#FBBF24',
+          backgroundColor: 'transparent', tension: 0.3, spanGaps: true,
+          datalabels: { display: false }
+        },
+        {
+          type: 'line', label: 'Actual (Tổng TT)', data: actualVals,
+          borderColor: '#22C55E', borderWidth: 2.5, fill: true,
+          backgroundColor: 'rgba(34,197,94,0.07)', pointRadius: 4,
+          pointBackgroundColor: '#22C55E', tension: 0.3,
+          datalabels: {
+            display: true, anchor: 'end', align: 'top', offset: 6,
+            color: '#22C55E', font: { size: 11, weight: '700' },
+            formatter: v => v > 0 ? fmtShort(v) : null
+          }
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      layout: { padding: { top: 24, right: 12, bottom: 4 } },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#0D1F14', borderColor: 'rgba(34,197,94,0.25)', borderWidth: 1,
+          titleColor: '#ECFDF5', bodyColor: '#86EFAC',
+          callbacks: { label: ctx => ` ${ctx.dataset.label}: ${fmtB(ctx.parsed.y)}` }
+        },
+        datalabels: {}
+      },
+      scales: {
+        x: { ticks: { color: '#4ADE80', font: { size: 11 } }, grid: { color: 'rgba(34,197,94,0.05)' } },
+        y: { ticks: { color: '#4ADE80', font: { size: 10 }, callback: v => fmtShort(v) }, grid: { color: 'rgba(34,197,94,0.06)' } }
+      }
+    }
+  });
+}
+
+// ==========================================
+// OVERVIEW ACHIEVEMENT BY CHANNEL
+// ==========================================
+
+function renderOvAchievement(kpiRows, kc, salesRows, sc) {
+  const container = document.getElementById('ov-achContainer');
+  if (!container) return;
+
+  const CHANNELS       = ['ECOMMERCE', 'MT', 'GT'];
+  const CHANNEL_LABELS = { ECOMMERCE: 'E-Commerce', MT: 'Modern Trade', GT: 'General Trade' };
+
+  const ecomAccountSet = buildKpiEcommerceAccountSet(kpiRows, kc);
+  const kpiMap         = buildKpiMap(kpiRows, kc);
+  const salesActualMap = buildSalesActualMap(salesRows, sc, ecomAccountSet);
+
+  let html = '';
+
+  CHANNELS.forEach(ch => {
+    const totalKPI    = sumKpiForChannel(kpiMap, ch);
+    const totalActual = sumActualForChannel(salesActualMap, ch);
+    if (!totalKPI && !totalActual) return;
+
+    const achPct  = totalKPI ? (totalActual / totalKPI) * 100 : 0;
+    const achBg   = achPct >= 100 ? 'badge-green' : achPct >= 80 ? 'badge-amber' : 'badge-red';
+    const achCls  = achPct >= 100 ? 'green' : achPct >= 80 ? 'amber' : 'red';
+
+    html += `<div class="ach-card">
+      <div class="ach-channel-label" style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+        <div style="display:flex; align-items:center; gap:6px;">
+          <span style="color:var(--accent);">${CHANNEL_LABELS[ch] || ch}</span>
+          <span class="badge ${achBg}">${achPct.toFixed(1)}%</span>
+        </div>
+        <div style="display:flex; gap:12px;">
+          <div style="text-align:right;">
+            <div style="font-size:0.55rem; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:var(--text-dim);">Actual</div>
+            <div style="font-size:0.78rem; font-weight:700; color:var(--text-primary); font-family:'JetBrains Mono',monospace;">${fmtB(totalActual)}</div>
+          </div>
+          <div style="text-align:right;">
+            <div style="font-size:0.55rem; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:var(--text-dim);">KPI</div>
+            <div style="font-size:0.78rem; font-weight:700; color:var(--text-secondary); font-family:'JetBrains Mono',monospace;">${totalKPI ? fmtB(totalKPI) : '--'}</div>
+          </div>
+        </div>
+      </div>
+      <div class="ach-row" style="font-size:0.68rem; padding-bottom:6px; border-bottom:1px solid var(--border);">
+        <span style="color:var(--text-dim); font-weight:600;">Channel Total</span>
+        <div class="ach-bar-wrap" style="margin-left:8px;">
+          <div class="ach-bar-fill ${barColor(achPct)}" style="width:${Math.min(achPct,100)}%;"></div>
+        </div>
+        <span class="ach-pct ${achCls}">${achPct.toFixed(1)}%</span>
+      </div>`;
+
+    if (ch === 'ECOMMERCE') {
+      const ecomEntries = Object.entries(kpiMap)
+        .filter(([k]) => k.startsWith('ECOMMERCE||'))
+        .sort((a, b) => b[1] - a[1]);
+
+      ecomEntries.forEach(([key, kpiVal]) => {
+        const account   = key.split('||')[1];
+        const actualVal = salesActualMap[key] || 0;
+        const acPct     = kpiVal ? (actualVal / kpiVal) * 100 : 0;
+        const acCls     = acPct >= 100 ? 'green' : acPct >= 80 ? 'amber' : 'red';
+
+        html += `<div class="ach-row" style="align-items:center; gap:6px; padding: 6px 0;">
+          <span class="ach-account" style="min-width:72px; font-size:0.72rem;">${escapeHtml(account)}</span>
+          <div style="display:flex; gap:4px; flex-shrink:0;">
+            <span style="display:inline-flex; flex-direction:column; align-items:center; background:rgba(34,197,94,0.08); border:1px solid rgba(34,197,94,0.2); border-radius:5px; padding:2px 6px; min-width:52px;">
+              <span style="font-size:0.48rem; font-weight:800; text-transform:uppercase; letter-spacing:0.08em; color:var(--accent); line-height:1;">ACT</span>
+              <span style="font-size:0.68rem; font-weight:700; color:var(--text-primary); font-family:'JetBrains Mono',monospace; line-height:1.3;">${fmtB(actualVal)}</span>
+            </span>
+            <span style="display:inline-flex; flex-direction:column; align-items:center; background:var(--bg-input); border:1px solid var(--border); border-radius:5px; padding:2px 6px; min-width:52px;">
+              <span style="font-size:0.48rem; font-weight:800; text-transform:uppercase; letter-spacing:0.08em; color:var(--text-dim); line-height:1;">KPI</span>
+              <span style="font-size:0.68rem; font-weight:700; color:var(--text-secondary); font-family:'JetBrains Mono',monospace; line-height:1.3;">${kpiVal ? fmtB(kpiVal) : '--'}</span>
+            </span>
+          </div>
+          <div class="ach-bar-wrap" style="margin:0; flex:1;">
+            <div class="ach-bar-fill ${barColor(acPct)}" style="width:${Math.min(acPct,100)}%;"></div>
+          </div>
+          <span class="ach-pct ${acCls}" style="min-width:40px; font-size:0.72rem;">${acPct.toFixed(1)}%</span>
+        </div>`;
+      });
+    }
+
+    html += `</div>`;
+  });
+
+  container.innerHTML = html || '<div style="color:var(--text-dim); padding:16px; text-align:center;">No data</div>';
+}
+
+// ==========================================
+// OVERVIEW KPI TABLE
+// ==========================================
+
+function renderOvKPITable() {
+  if (!APP.rawKPI || !APP.rawSales) return;
+  const kc = APP.rawKPI.cols;
+  const sc = APP.rawSales.cols;
+
+  const kpiRows   = getFilteredKPI();
+  const salesRows = getFilteredSales();
+
+  const ecomAccountSet = buildKpiEcommerceAccountSet(kpiRows, kc);
+  const kpiMap         = buildKpiMap(kpiRows, kc);
+  const salesActualMap = buildSalesActualMap(salesRows, sc, ecomAccountSet);
+  const totalActual    = Object.values(salesActualMap).reduce((s, v) => s + v, 0);
+  const totalKPI       = Object.values(kpiMap).reduce((s, v) => s + v, 0);
+
+  // Build display rows from UNION of kpiMap + salesActualMap keys
+  // Ensures rows appear even when no KPI target exists for the selected period
+  const allKeys = new Set([...Object.keys(kpiMap), ...Object.keys(salesActualMap)]);
+  let rows = Array.from(allKeys).map(key => {
+    const kpiVal = kpiMap[key] || 0;
+    let channel, account, actual;
+    if (key.includes('||')) {
+      [channel, account] = key.split('||');
+      actual = salesActualMap[key] || 0;
+    } else {
+      channel = key;
+      account = '(Channel Total)';
+      actual  = salesActualMap[key] || 0;
+    }
+    return {
+      key, channel, account, kpi: kpiVal, actual,
+      variance:    actual - kpiVal,
+      achPct:      kpiVal ? (actual / kpiVal) * 100 : null,
+      totalRevPct: totalActual ? (actual / totalActual) * 100 : 0
+    };
+  });
+
+  const search = APP.tableSearch.ovKPI;
+  if (search) rows = rows.filter(r =>
+    r.channel.toLowerCase().includes(search) ||
+    r.account.toLowerCase().includes(search)
+  );
+  sortRows(rows, APP.sortState.ovKPI);
+
+  const gtAch = totalKPI ? (totalActual / totalKPI) * 100 : null;
+
+  const tbody = document.getElementById('ov-kpiTableBody');
+  const tfoot = document.getElementById('ov-kpiTableFoot');
+  if (!tbody || !tfoot) return;
+
+  tbody.innerHTML = rows.map((r, i) => `
+    <tr onclick="openOvMonthlyModal('${escapeHtml(r.channel)}','${escapeHtml(r.account)}')">
+      <td class="text-center sticky-col sticky-col-1">${i + 1}</td>
+      <td class="sticky-col sticky-col-2">
+        <span class="badge badge-${r.channel === 'MT' ? 'green' : r.channel === 'ECOMMERCE' ? 'blue' : 'amber'}">${r.channel}</span>
+      </td>
+      <td style="font-weight:600;color:var(--text-primary);">${escapeHtml(r.account)}</td>
+      <td class="text-right">${fmtB(r.kpi)}</td>
+      <td class="text-right text-primary-cell">${fmtB(r.actual)}</td>
+      <td class="text-right ${r.variance >= 0 ? 'pct-pos' : 'pct-neg'}">${fmtB(r.variance)}</td>
+      <td class="text-right ${achClass(r.achPct)}">${r.achPct !== null ? r.achPct.toFixed(1) + '%' : '--'}</td>
+      <td class="text-right">${r.totalRevPct.toFixed(1)}%</td>
+    </tr>`).join('');
+
+  tfoot.innerHTML = `
+    <tr>
+      <td class="sticky-col sticky-col-1">—</td>
+      <td class="sticky-col sticky-col-2">Grand Total</td>
+      <td></td>
+      <td class="text-right">${fmtB(totalKPI)}</td>
+      <td class="text-right">${fmtB(totalActual)}</td>
+      <td class="text-right ${totalActual - totalKPI >= 0 ? 'pct-pos' : 'pct-neg'}">${fmtB(totalActual - totalKPI)}</td>
+      <td class="text-right ${achClass(gtAch)}">${gtAch !== null ? gtAch.toFixed(1) + '%' : '--'}</td>
+      <td class="text-right">100.0%</td>
+    </tr>`;
+}
+
+function sortOvKPI(col) { toggleSort('ovKPI', col); renderOvKPITable(); }
+
+// ==========================================
+// OVERVIEW MONTHLY MODAL
+// ==========================================
+
+function openOvMonthlyModal(channel, account) {
+  if (!APP.rawKPI || !APP.rawSales) return;
+  const kc = APP.rawKPI.cols;
+  const sc = APP.rawSales.cols;
+  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+  // ── KPI monthly: filter by channel, and for ECOMMERCE also by account ──
+  const kpiMonthly = {};
+  getFilteredKPI().forEach(r => {
+    if (r[kc.TYPE] !== 'KPI') return;
+    const ch = (r[kc.CHANNEL] || '').trim();
+    if (ch !== channel) return;
+
+    if (channel === 'ECOMMERCE') {
+      const ac = (r[kc.ACCOUNT] || '').toString().trim() || 'Other';
+      // "(Channel Total)" means sum all ECOMMERCE KPI
+      if (account !== '(Channel Total)' && ac !== account) return;
+    }
+    // GT / MT: no account filter needed
+
+    const dt = r[kc.MONTH] instanceof Date ? r[kc.MONTH] : new Date(r[kc.MONTH]);
+    if (isNaN(dt)) return;
+    const m = dt.getMonth() + 1;
+    kpiMonthly[m] = (kpiMonthly[m] || 0) + (parseFloat(r[kc.REV_VAT]) || 0);
+  });
+
+  // ── Actual monthly: depends on channel / account ──
+  const actualMonthly = {};
+  const filteredSales = getFilteredSales();
+
+  if (channel === 'ECOMMERCE' && account !== '(Channel Total)') {
+    // Account-level: match custCode or bucket as Other
+    const ecomAccountSet = buildKpiEcommerceAccountSet(getFilteredKPI(), kc);
+    filteredSales.forEach(r => {
+      if ((r[sc.CHANNEL] || '').trim() !== 'ECOMMERCE') return;
+      const custCode = (r[sc.CUST_CODE] || '').toString().trim();
+      const accKey   = ecomAccountSet.has(custCode) ? custCode : 'Other';
+      if (accKey !== account) return;
+      const m = r[sc.MONTH_NUM];
+      if (!m) return;
+      actualMonthly[m] = (actualMonthly[m] || 0) + (parseFloat(r[sc.TOTAL_PAYMENT]) || 0);
+    });
+  } else {
+    // Channel-level (GT, MT, or ECOMMERCE total)
+    filteredSales.forEach(r => {
+      if ((r[sc.CHANNEL] || '').trim() !== channel) return;
+      const m = r[sc.MONTH_NUM];
+      if (!m) return;
+      actualMonthly[m] = (actualMonthly[m] || 0) + (parseFloat(r[sc.TOTAL_PAYMENT]) || 0);
+    });
+  }
+
+  const allM   = Array.from(new Set([...Object.keys(kpiMonthly), ...Object.keys(actualMonthly)])).map(Number).sort((a, b) => a - b);
+  const labels = allM.map(m => MONTHS[m - 1]);
+  const kpiV   = allM.map(m => kpiMonthly[m]    || null);
+  const actV   = allM.map(m => actualMonthly[m] || 0);
+
+  const isEcomAccount = (channel === 'ECOMMERCE' && account !== '(Channel Total)');
+  const accountLabel  = isEcomAccount ? ` / ${account}` : '';
+  document.getElementById('ov-monthlyTitle').textContent    = `Monthly Breakdown — ${channel}${accountLabel}`;
+  document.getElementById('ov-monthlySubtitle').textContent = `${getDateRangeLabel()} · KPI (col F) vs Actual (col X — Tổng TT)`;
+  document.getElementById('ov-monthlyModal').classList.remove('hidden');
+
+  renderChart('ov-monthlyChart', {
+    type: 'bar',
+    data: { labels, datasets: [
+      {
+        type: 'bar', label: 'KPI', data: kpiV,
+        backgroundColor: 'rgba(34,197,94,0.2)', borderColor: 'rgba(34,197,94,0.5)',
+        borderWidth: 1, borderRadius: 4, datalabels: { display: false }
+      },
+      {
+        type: 'line', label: 'Actual (Tổng TT)', data: actV,
+        borderColor: '#22C55E', borderWidth: 2.5, fill: true,
+        backgroundColor: 'rgba(34,197,94,0.08)', pointRadius: 4, tension: 0.3,
+        datalabels: {
+          display: true, anchor: 'end', align: 'top', offset: 4,
+          color: '#22C55E', font: { size: 10, weight: '700' },
+          formatter: v => v > 0 ? fmtShort(v) : null
+        }
+      }
+    ]},
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      layout: { padding: { top: 24, right: 8 } },
+      plugins: {
+        legend: { labels: { color: '#86EFAC', font: { size: 10 }, boxWidth: 12 } },
+        datalabels: {},
+        tooltip: {
+          backgroundColor: '#0D1F14', borderColor: 'rgba(34,197,94,0.25)', borderWidth: 1,
+          callbacks: { label: ctx => ` ${ctx.dataset.label}: ${fmtB(ctx.parsed.y)}` }
+        }
+      },
+      scales: {
+        x: { ticks: { color: '#4ADE80', font: { size: 10 } }, grid: { color: 'rgba(34,197,94,0.05)' } },
+        y: { ticks: { color: '#4ADE80', font: { size: 9 }, callback: v => fmtShort(v) }, grid: { color: 'rgba(34,197,94,0.06)' } }
+      }
+    }
+  });
+}
+
+function closeOvMonthlyModal() {
+  document.getElementById('ov-monthlyModal').classList.add('hidden');
+}
+
+// ==========================================
+// ============ CHANNEL PAGE ===============
+// ==========================================
+
+function renderChannelPage() {
+  if (!APP.rawKPI) return;
+  renderChannelCards();
+  renderChTrendChart();
+  renderChAccountTable();
+  renderChDonutChart();
+}
+
+function renderChannelCards() {
+  if (!APP.rawKPI || !APP.rawSales) return;
+  const kc = APP.rawKPI.cols;
+  const sc = APP.rawSales.cols;
+
+  const kpiRows   = getFilteredKPI();
+  const salesRows = getFilteredSales();
+
+  const CHANNELS = [
+    { id: 'ECOMMERCE', label: 'E-Commerce',   icon: 'ecom', iconText: 'EC' },
+    { id: 'MT',        label: 'Modern Trade',  icon: 'mt',   iconText: 'MT' },
+    { id: 'GT',        label: 'General Trade', icon: 'gt',   iconText: 'GT' }
+  ];
+
+  const ecomAccountSet = buildKpiEcommerceAccountSet(kpiRows, kc);
+  const kpiMap         = buildKpiMap(kpiRows, kc);
+  const salesActualMap = buildSalesActualMap(salesRows, sc, ecomAccountSet);
+  const totalActualAll = Object.values(salesActualMap).reduce((s, v) => s + v, 0);
+
+  const grid = document.getElementById('channelCardGrid');
+  if (!grid) return;
+
+  let html = '';
+  CHANNELS.forEach(ch => {
+    const kpi    = sumKpiForChannel(kpiMap, ch.id);
+    const actual = sumActualForChannel(salesActualMap, ch.id);
+
+    if (!kpi && !actual) return;
+
+    const achPct = kpi ? (actual / kpi) * 100 : 0;
+    const mixPct = totalActualAll ? (actual / totalActualAll) * 100 : 0;
+    const achBg  = achPct >= 100 ? 'badge-green' : achPct >= 80 ? 'badge-amber' : 'badge-red';
+
+    html += `<div class="channel-card">
+      <div class="channel-card-header">
+        <div class="channel-name">
+          <div class="channel-icon ${ch.icon}">${ch.iconText}</div>
+          <div>
+            <div class="channel-title">${ch.label}</div>
+            <div class="channel-period">${getDateRangeLabel()}</div>
+          </div>
+        </div>
+        <span class="badge ${achBg}">${achPct.toFixed(1)}%</span>
+      </div>
+      <div class="channel-kpi-row">
+        <div class="channel-kpi-item">
+          <span class="channel-kpi-label">Actual (Tổng TT)</span>
+          <span class="channel-kpi-val">${fmtB(actual)}</span>
+        </div>
+        <div class="channel-kpi-item">
+          <span class="channel-kpi-label">KPI Target</span>
+          <span class="channel-kpi-val">${fmtB(kpi)}</span>
+        </div>
+        <div class="channel-kpi-item">
+          <span class="channel-kpi-label">Variance</span>
+          <span class="channel-kpi-val ${actual - kpi >= 0 ? 'pct-pos' : 'pct-neg'}" style="font-size:0.82rem;">${fmtB(actual - kpi)}</span>
+        </div>
+        <div class="channel-kpi-item">
+          <span class="channel-kpi-label">Rev Mix</span>
+          <span class="channel-kpi-val" style="font-size:0.82rem;">${mixPct.toFixed(1)}%</span>
+        </div>
+      </div>`;
+
+    if (ch.id === 'ECOMMERCE') {
+      // Per-account breakdown showing actual achievement
+      html += `<div class="channel-ach-label">Account Breakdown</div>`;
+      const ecomEntries = Object.entries(kpiMap)
+        .filter(([k]) => k.startsWith('ECOMMERCE||'))
+        .sort((a, b) => b[1] - a[1]);
+
+      ecomEntries.forEach(([key, kpiVal]) => {
+        const account   = key.split('||')[1];
+        const actualVal = salesActualMap[key] || 0;
+        const acPct     = kpiVal ? (actualVal / kpiVal) * 100 : 0;
+        const acColor   = acPct >= 100 ? 'var(--accent)' : acPct >= 80 ? '#FBBF24' : '#F87171';
+        const acClass   = acPct >= 100 ? 'pct-pos' : acPct >= 80 ? 'pct-warn' : 'pct-neg';
+
+        html += `<div class="sub-account-row">
+          <span class="sub-account-name">${escapeHtml(account)}</span>
+          <div class="sub-bar-wrap">
+            <div class="sub-bar-fill" style="width:${Math.min(acPct,100)}%; background:${acColor};"></div>
+          </div>
+          <span class="sub-account-pct ${acClass}" style="font-size:0.68rem;">${acPct.toFixed(1)}%</span>
+        </div>`;
+      });
+    } else {
+      // GT / MT: single achievement bar (channel level only)
+      const barColor_ = achPct >= 100 ? 'var(--accent)' : achPct >= 80 ? '#FBBF24' : '#F87171';
+      const barClass_ = achPct >= 100 ? 'pct-pos' : achPct >= 80 ? 'pct-warn' : 'pct-neg';
+      html += `<div class="channel-ach-label">KPI Achievement</div>
+        <div class="sub-account-row">
+          <span class="sub-account-name">${ch.label}</span>
+          <div class="sub-bar-wrap">
+            <div class="sub-bar-fill" style="width:${Math.min(achPct,100)}%; background:${barColor_};"></div>
+          </div>
+          <span class="sub-account-pct ${barClass_}" style="font-size:0.68rem;">${achPct.toFixed(1)}%</span>
+        </div>`;
+    }
+
+    html += `</div>`;
+  });
+
+  grid.innerHTML = html;
+}
+
+function renderChTrendChart() {
+  if (!APP.rawSales) return;
+  const sc       = APP.rawSales.cols;
+  const CHANNELS = ['ECOMMERCE', 'MT', 'GT'];
+  const COLORS   = { ECOMMERCE: '#60A5FA', MT: '#22C55E', GT: '#FBBF24' };
+  const MONTHS   = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+  const salesRows = getFilteredSales();
+  const monthly   = { ECOMMERCE: {}, MT: {}, GT: {} };
+  salesRows.forEach(r => {
+    const ch = (r[sc.CHANNEL] || '').trim();
+    if (!monthly[ch]) return;
+    const m = r[sc.MONTH_NUM];
+    if (!m) return;
+    monthly[ch][m] = (monthly[ch][m] || 0) + (parseFloat(r[sc.TOTAL_PAYMENT]) || 0);
+  });
+
+  const allM = Array.from(new Set(
+    CHANNELS.flatMap(ch => Object.keys(monthly[ch]).map(Number))
+  )).sort((a, b) => a - b);
+
+  const labels   = allM.map(m => MONTHS[m - 1]);
+  const datasets = CHANNELS.map(ch => ({
+    label: ch,
+    data:  allM.map(m => monthly[ch][m] || 0),
+    backgroundColor: COLORS[ch] + '40',
+    borderColor:     COLORS[ch],
+    borderWidth: 2, fill: true, tension: 0.35, pointRadius: 3,
+    datalabels: { display: false }
+  }));
+
+  const legendEl = document.getElementById('ch-trendLegend');
+  if (legendEl) {
+    legendEl.innerHTML = CHANNELS.map(ch => `
+      <div class="legend-item">
+        <div class="legend-swatch" style="background:${COLORS[ch]};"></div>
+        <span>${ch}</span>
+      </div>`).join('');
+  }
+
+  renderChart('ch-trendChart', {
+    type: 'line', data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      layout: { padding: { top: 16, right: 8 } },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#0D1F14', borderColor: 'rgba(34,197,94,0.2)', borderWidth: 1,
+          callbacks: { label: ctx => ` ${ctx.dataset.label}: ${fmtB(ctx.parsed.y)}` }
+        },
+        datalabels: { display: false }
+      },
+      scales: {
+        x: { ticks: { color: '#4ADE80', font: { size: 11 } }, grid: { color: 'rgba(34,197,94,0.05)' } },
+        y: { ticks: { color: '#4ADE80', font: { size: 10 }, callback: v => fmtShort(v) }, grid: { color: 'rgba(34,197,94,0.06)' } }
+      }
+    }
+  });
+}
+
+function renderChAccountTable() {
+  if (!APP.rawKPI || !APP.rawSales) return;
+  const kc = APP.rawKPI.cols;
+  const sc = APP.rawSales.cols;
+
+  const kpiRows   = getFilteredKPI();
+  const salesRows = getFilteredSales();
+
+  const ecomAccountSet = buildKpiEcommerceAccountSet(kpiRows, kc);
+  const kpiMap         = buildKpiMap(kpiRows, kc);
+  const salesActualMap = buildSalesActualMap(salesRows, sc, ecomAccountSet);
+  const totalActual    = Object.values(salesActualMap).reduce((s, v) => s + v, 0);
+  const totalKPI       = Object.values(kpiMap).reduce((s, v) => s + v, 0);
+
+  let rows = Object.entries(kpiMap).map(([key, kpiVal]) => {
+    let channel, account, actual;
+    if (key.includes('||')) {
+      [channel, account] = key.split('||');
+      actual = salesActualMap[key] || 0;
+    } else {
+      channel = key;
+      account = '(Channel Total)';
+      actual  = salesActualMap[key] || 0;
+    }
+    return {
+      channel, account, kpi: kpiVal, actual,
+      variance: actual - kpiVal,
+      achPct:   kpiVal ? (actual / kpiVal) * 100 : null
+    };
+  });
+
+  const search = APP.tableSearch.chAccount;
+  if (search) rows = rows.filter(r =>
+    r.channel.toLowerCase().includes(search) ||
+    r.account.toLowerCase().includes(search)
+  );
+  sortRows(rows, APP.sortState.chAccount);
+
+  const gtAch = totalKPI ? (totalActual / totalKPI) * 100 : null;
+
+  const tbody = document.getElementById('ch-accountTableBody');
+  const tfoot = document.getElementById('ch-accountTableFoot');
+  if (!tbody || !tfoot) return;
+
+  tbody.innerHTML = rows.map((r, i) => {
+    const status  = r.achPct === null ? 'N/A' : r.achPct >= 100 ? 'On Track' : r.achPct >= 80 ? 'Near' : 'Off Track';
+    const stBadge = r.achPct >= 100 ? 'badge-green' : r.achPct >= 80 ? 'badge-amber' : r.achPct === null ? 'badge-gray' : 'badge-red';
+    return `<tr style="cursor:pointer;" onclick="openChCustomerDrilldown('${escapeHtml(r.channel)}')">
+      <td class="text-center sticky-col sticky-col-1">${i + 1}</td>
+      <td class="sticky-col sticky-col-2">
+        <span class="badge badge-${r.channel === 'MT' ? 'green' : r.channel === 'ECOMMERCE' ? 'blue' : 'amber'}">${r.channel}</span>
+      </td>
+      <td style="font-weight:600;color:var(--text-primary);">${escapeHtml(r.account)}</td>
+      <td class="text-right">${fmtB(r.kpi)}</td>
+      <td class="text-right text-primary-cell">${fmtB(r.actual)}</td>
+      <td class="text-right ${achClass(r.achPct)}">${r.achPct !== null ? r.achPct.toFixed(1) + '%' : '--'}</td>
+      <td class="text-right ${r.variance >= 0 ? 'pct-pos' : 'pct-neg'}">${fmtB(r.variance)}</td>
+      <td class="text-center"><span class="badge ${stBadge}">${status} <i class="fas fa-chevron-right" style="font-size:0.55rem; opacity:0.5; margin-left:3px;"></i></span></td>
+    </tr>`;
+  }).join('');
+
+  tfoot.innerHTML = `<tr>
+    <td class="sticky-col sticky-col-1">—</td>
+    <td class="sticky-col sticky-col-2">Total</td>
+    <td></td>
+    <td class="text-right">${fmtB(totalKPI)}</td>
+    <td class="text-right">${fmtB(totalActual)}</td>
+    <td class="text-right ${achClass(gtAch)}">${gtAch !== null ? gtAch.toFixed(1) + '%' : '--'}</td>
+    <td class="text-right ${totalActual - totalKPI >= 0 ? 'pct-pos' : 'pct-neg'}">${fmtB(totalActual - totalKPI)}</td>
+    <td></td>
+  </tr>`;
+}
+
+
+function sortChAccount(col) { toggleSort('chAccount', col); renderChAccountTable(); }
+
+// ==========================================
+// CHANNEL — CUSTOMER DRILLDOWN
+// ==========================================
+
+function openChCustomerDrilldown(channel) {
+  if (!APP.rawSales) return;
+  APP.chDrilldownChannel  = channel;
+  APP.chDrilldownCustomer = null;
+  APP.sortState.chCustomer = { col: 'actual', dir: 'desc' };
+  APP.tableSearch.chCustomer = '';
+
+  const sc       = APP.rawSales.cols;
+  const currRows = getFilteredSales().filter(r => (r[sc.CHANNEL] || '').trim() === channel);
+  const prevRows = getFilteredSalesPrevYear().filter(r => (r[sc.CHANNEL] || '').trim() === channel);
+
+  const actMap = {}, prevMap = {}, qtyMap = {};
+  currRows.forEach(r => {
+    const k = (r[sc.CUST_FORMATTED] || r[sc.CUST_NAME] || '').toString().trim(); if (!k) return;
+    actMap[k]  = (actMap[k]  || 0) + (parseFloat(r[sc.TOTAL_PAYMENT]) || 0);
+    qtyMap[k]  = (qtyMap[k]  || 0) + (parseFloat(r[sc.TOTAL_QTY])    || 0);
+  });
+  prevRows.forEach(r => {
+    const k = (r[sc.CUST_FORMATTED] || r[sc.CUST_NAME] || '').toString().trim(); if (!k) return;
+    prevMap[k] = (prevMap[k] || 0) + (parseFloat(r[sc.TOTAL_PAYMENT]) || 0);
+  });
+
+  const gtActual = Object.values(actMap).reduce((s, v) => s + v, 0);
+  let rows = Object.keys(actMap).map(c => {
+    const actual = actMap[c] || 0, prev = prevMap[c] || 0, qty = qtyMap[c] || 0;
+    const gr = growthRate(actual, prev);
+    return { customer: c, actual, prev, qty,
+      totalPct: gtActual ? (actual / gtActual) * 100 : 0,
+      growthPct: isFinite(gr) ? gr : null,
+      tier: computeTier(gr, prev) };
+  });
+
+  const search = APP.tableSearch.chCustomer;
+  if (search) rows = rows.filter(r => r.customer.toLowerCase().includes(search));
+  sortRows(rows, APP.sortState.chCustomer);
+
+  const CHANNEL_LABELS = { ECOMMERCE: 'E-Commerce', MT: 'Modern Trade', GT: 'General Trade' };
+  document.getElementById('ch-customerDrilldownTitle').textContent    = 'Customer Details by Channel';
+  document.getElementById('ch-customerDrilldownSubtitle').textContent = `${CHANNEL_LABELS[channel] || channel} · ${getDateRangeLabel()}`;
+
+  const tbody = document.getElementById('ch-customerDrilldownBody');
+  const tfoot = document.getElementById('ch-customerDrilldownFoot');
+  tbody.innerHTML = rows.map((r, i) => `
+    <tr style="cursor:pointer;" onclick="openChProductDrilldown('${escapeHtml(r.customer)}')">
+      <td class="text-center sticky-col sticky-col-1">${i + 1}</td>
+      <td class="sticky-col sticky-col-2" style="font-weight:600; max-width:180px; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(r.customer)}">${escapeHtml(r.customer)}</td>
+      <td class="text-right text-primary-cell">${fmtB(r.actual)}</td>
+      <td class="text-right">${r.totalPct.toFixed(1)}%</td>
+      <td class="text-right">${r.qty.toLocaleString('vi-VN', { maximumFractionDigits: 0 })}</td>
+      <td class="text-right ${growthClass(r.growthPct)}">${fmtGrowth(r.growthPct)}</td>
+      <td class="text-center">${tierBadge(r.tier)}</td>
+      <td class="text-center" style="color:var(--text-dim); font-size:0.65rem;"><i class="fas fa-chevron-right"></i></td>
+    </tr>`).join('');
+
+  const gtPrev = Object.values(prevMap).reduce((s, v) => s + v, 0);
+  const gtQty  = Object.values(qtyMap).reduce((s, v) => s + v, 0);
+  const gtGr   = growthRate(gtActual, gtPrev);
+  tfoot.innerHTML = `<tr>
+    <td class="sticky-col sticky-col-1">—</td>
+    <td class="sticky-col sticky-col-2">Total</td>
+    <td class="text-right">${fmtB(gtActual)}</td>
+    <td class="text-right">100.0%</td>
+    <td class="text-right">${gtQty.toLocaleString('vi-VN', { maximumFractionDigits: 0 })}</td>
+    <td class="text-right ${growthClass(gtGr)}">${fmtGrowth(gtGr)}</td>
+    <td></td><td></td>
+  </tr>`;
+
+  document.getElementById('ch-customerDrilldownModal').classList.remove('hidden');
+}
+
+function closeChCustomerDrilldown() {
+  document.getElementById('ch-customerDrilldownModal').classList.add('hidden');
+  APP.chDrilldownChannel = null;
+}
+
+function sortChCustomer(col) {
+  toggleSort('chCustomer', col);
+  if (APP.chDrilldownChannel) openChCustomerDrilldown(APP.chDrilldownChannel);
+}
+
+// ==========================================
+// CHANNEL — PRODUCT BY CUSTOMER DRILLDOWN
+// ==========================================
+
+function openChProductDrilldown(customerName) {
+  if (!APP.rawSales) return;
+  APP.chDrilldownCustomer = customerName;
+  APP.sortState.chProduct = { col: 'actual', dir: 'desc' };
+  APP.tableSearch.chProduct = '';
+
+  const sc       = APP.rawSales.cols;
+  const channel  = APP.chDrilldownChannel;
+  const currRows = getFilteredSales().filter(r =>
+    (r[sc.CHANNEL] || '').trim() === channel &&
+    (r[sc.CUST_FORMATTED] || r[sc.CUST_NAME] || '').toString().trim() === customerName
+  );
+  const prevRows = getFilteredSalesPrevYear().filter(r =>
+    (r[sc.CHANNEL] || '').trim() === channel &&
+    (r[sc.CUST_FORMATTED] || r[sc.CUST_NAME] || '').toString().trim() === customerName
+  );
+
+  const actMap = {}, prevMap = {}, qtyMap = {};
+  currRows.forEach(r => {
+    const k = (r[sc.PROD_NAME] || '').trim(); if (!k) return;
+    actMap[k]  = (actMap[k]  || 0) + (parseFloat(r[sc.TOTAL_PAYMENT]) || 0);
+    qtyMap[k]  = (qtyMap[k]  || 0) + (parseFloat(r[sc.TOTAL_QTY])    || 0);
+  });
+  prevRows.forEach(r => {
+    const k = (r[sc.PROD_NAME] || '').trim(); if (!k) return;
+    prevMap[k] = (prevMap[k] || 0) + (parseFloat(r[sc.TOTAL_PAYMENT]) || 0);
+  });
+
+  const gtActual = Object.values(actMap).reduce((s, v) => s + v, 0);
+  let rows = Object.keys(actMap).map(p => {
+    const actual = actMap[p] || 0, prev = prevMap[p] || 0, qty = qtyMap[p] || 0;
+    const gr = growthRate(actual, prev);
+    return { product: p, actual, prev, qty,
+      totalPct: gtActual ? (actual / gtActual) * 100 : 0,
+      growthPct: isFinite(gr) ? gr : null,
+      tier: computeTier(gr, prev) };
+  });
+
+  const search = APP.tableSearch.chProduct;
+  if (search) rows = rows.filter(r => r.product.toLowerCase().includes(search));
+  sortRows(rows, APP.sortState.chProduct);
+
+  document.getElementById('ch-productDrilldownTitle').textContent    = 'Product Details by Customer';
+  document.getElementById('ch-productDrilldownSubtitle').textContent = customerName;
+
+  const tbody = document.getElementById('ch-productDrilldownBody');
+  const tfoot = document.getElementById('ch-productDrilldownFoot');
+  tbody.innerHTML = rows.map((r, i) => `
+    <tr>
+      <td class="text-center sticky-col sticky-col-1">${i + 1}</td>
+      <td class="sticky-col sticky-col-2"><span class="product-name-clamp" title="${escapeHtml(r.product)}">${escapeHtml(r.product)}</span></td>
+      <td class="text-right text-primary-cell">${fmtB(r.actual)}</td>
+      <td class="text-right">${r.totalPct.toFixed(1)}%</td>
+      <td class="text-right">${r.qty.toLocaleString('vi-VN', { maximumFractionDigits: 0 })}</td>
+      <td class="text-right ${growthClass(r.growthPct)}">${fmtGrowth(r.growthPct)}</td>
+      <td class="text-center">${tierBadge(r.tier)}</td>
+    </tr>`).join('');
+
+  const gtPrev = Object.values(prevMap).reduce((s, v) => s + v, 0);
+  const gtQty  = Object.values(qtyMap).reduce((s, v) => s + v, 0);
+  const gtGr   = growthRate(gtActual, gtPrev);
+  tfoot.innerHTML = `<tr>
+    <td class="sticky-col sticky-col-1">—</td>
+    <td class="sticky-col sticky-col-2">Total</td>
+    <td class="text-right">${fmtB(gtActual)}</td>
+    <td class="text-right">100.0%</td>
+    <td class="text-right">${gtQty.toLocaleString('vi-VN', { maximumFractionDigits: 0 })}</td>
+    <td class="text-right ${growthClass(gtGr)}">${fmtGrowth(gtGr)}</td>
+    <td></td>
+  </tr>`;
+
+  document.getElementById('ch-productDrilldownModal').classList.remove('hidden');
+}
+
+function closeChProductDrilldown() {
+  document.getElementById('ch-productDrilldownModal').classList.add('hidden');
+  APP.chDrilldownCustomer = null;
+}
+
+function sortChProduct(col) {
+  toggleSort('chProduct', col);
+  if (APP.chDrilldownCustomer) openChProductDrilldown(APP.chDrilldownCustomer);
+}
+
+
+function renderChDonutChart() {
+  if (!APP.rawSales) return;
+  const sc = APP.rawSales.cols;
+
+  // Channel-level revenue mix from sales col X
+  const salesActualByCh = getSalesActualByChannel(getFilteredSales(), sc);
+  const sorted  = Object.entries(salesActualByCh).sort((a, b) => b[1] - a[1]);
+  const labels  = sorted.map(([k]) => k);
+  const vals    = sorted.map(([, v]) => v);
+  const PALETTE = ['#22C55E','#86EFAC','#60A5FA','#FBBF24','#F87171','#2DD4BF','#A78BFA','#FB923C'];
+  const total   = vals.reduce((a, b) => a + b, 0);
+
+  // Custom legend with % + value
+  const legendEl = document.getElementById('ch-donutLegend');
+  if (legendEl) {
+    legendEl.innerHTML = labels.map((lbl, i) => {
+      const pct = total ? (vals[i] / total * 100).toFixed(1) : '0.0';
+      const color = PALETTE[i % PALETTE.length];
+      return `<div style="display:flex; align-items:center; gap:6px; padding:4px 0; border-bottom:1px solid var(--border-light);">
+        <div style="width:10px; height:10px; border-radius:2px; background:${color}; flex-shrink:0;"></div>
+        <span style="font-size:0.72rem; font-weight:600; color:var(--text-secondary); flex:1;">${lbl}</span>
+        <span style="font-size:0.68rem; font-weight:700; color:var(--text-primary); font-family:'JetBrains Mono',monospace;">${fmtB(vals[i])}</span>
+        <span style="font-size:0.68rem; font-weight:800; color:${color}; font-family:'JetBrains Mono',monospace; min-width:36px; text-align:right;">${pct}%</span>
+      </div>`;
+    }).join('');
+  }
+
+  renderChart('ch-donutChart', {
+    type: 'doughnut',
+    data: {
+      labels,
+      datasets: [{
+        data: vals,
+        backgroundColor: labels.map((_, i) => PALETTE[i % PALETTE.length] + 'BB'),
+        borderColor:     labels.map((_, i) => PALETTE[i % PALETTE.length]),
+        borderWidth: 2
+      }]
+    },
+    plugins: [ChartDataLabels],
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#0D1F14',
+          callbacks: { label: ctx => ` ${ctx.label}: ${fmtB(ctx.parsed)} (${(ctx.parsed / total * 100).toFixed(1)}%)` }
+        },
+        datalabels: { display: false }
+      },
+      cutout: '62%'
+    }
+  });
+}
+
+// ==========================================
+// ============ SALES PAGE =================
+// ==========================================
+
+function renderSalesPage() {
+  if (!APP.rawSales) return;
+  const sc        = APP.rawSales.cols;
+  const currRows  = getFilteredSales();
+  const prevRows  = getFilteredSalesPrevYear();
+
+  const curr = sumSales(currRows, sc);
+  const prev = sumSales(prevRows, sc);
+
+  const revGr  = growthRate(curr.totalPayment, prev.totalPayment);
+  const gsGr   = growthRate(curr.gs,        prev.gs);
+  const qtyGr  = growthRate(curr.qty,       prev.qty);
+  const custGr = growthRate(curr.custCount, prev.custCount);
+  const discPct = curr.gs ? (curr.disc / curr.gs) * 100 : 0;
+
+  const sparkRev  = monthlyTotals(currRows, sc, sc.TOTAL_PAYMENT).filter(v => v > 0);
+  const sparkGs   = monthlyTotals(currRows, sc, sc.GROSS_SALES).filter(v => v > 0);
+  const sparkDisc = monthlyTotals(currRows, sc, sc.DISCOUNT).filter(v => v > 0);
+  const sparkQty  = monthlyTotals(currRows, sc, sc.TOTAL_QTY).filter(v => v > 0);
+
+  const custMonthly = {};
+  currRows.forEach(r => {
+    const m = r[sc.MONTH_NUM];
+    const c = r[sc.CUST_FORMATTED] || r[sc.CUST_NAME];
+    if (!m || !c) return;
+    if (!custMonthly[m]) custMonthly[m] = new Set();
+    custMonthly[m].add(c.toString().trim());
+  });
+  const sparkCust = [1,2,3,4,5,6,7,8,9,10,11,12]
+    .map(m => custMonthly[m] ? custMonthly[m].size : 0)
+    .filter(v => v > 0);
+
+  setKPICard('sa-kpiRev',  fmtB(curr.totalPayment),  '', fmtB(prev.totalPayment),  revGr  >= 0 ? 'up' : 'down', fmtPct(revGr),  'sa-kpiRevSpark',  sparkRev,  '#22C55E', 'sg5');
+  setKPICard('sa-kpiGs',   fmtB(curr.gs),   '', fmtB(prev.gs),   gsGr   >= 0 ? 'up' : 'down', fmtPct(gsGr),   'sa-kpiGsSpark',   sparkGs,   '#FBBF24', 'sg6');
+  setKPICard('sa-kpiDisc', fmtB(curr.disc), '', discPct.toFixed(1) + '% of Gross', 'warn', discPct.toFixed(1) + '%', 'sa-kpiDiscSpark', sparkDisc, '#F87171', 'sg7');
+  setKPICard('sa-kpiQty',  curr.qty.toLocaleString('vi-VN', { maximumFractionDigits: 0 }), '', prev.qty.toLocaleString('vi-VN', { maximumFractionDigits: 0 }), qtyGr >= 0 ? 'up' : 'down', fmtPct(qtyGr), 'sa-kpiQtySpark', sparkQty, '#2DD4BF', 'sg8');
+  setKPICard('sa-kpiCust', curr.custCount.toString(), '', prev.custCount.toString(), custGr >= 0 ? 'up' : 'down', fmtPct(custGr), 'sa-kpiCustSpark', sparkCust, '#60A5FA', 'sg9');
+
+  renderSaTrendChart(currRows, prevRows, sc);
+  renderSaRepChart(currRows, sc);
+  renderSaProductTable();
+  renderSaCustomerTable();
+}
+
+function setSalesTrendView(view) {
+  APP.salesTrendView = view;
+  document.getElementById('sa-btnMonth').classList.toggle('active', view === 'month');
+  document.getElementById('sa-btnYear').classList.toggle('active',  view === 'year');
+  renderSaTrendChart(
+    getFilteredSales(),
+    getFilteredSalesPrevYear(),
+    APP.rawSales.cols
+  );
+}
+
+function renderSaTrendChart(currRows, prevRows, sc) {
+  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+  if (APP.salesTrendView === 'year') {
+    const yMap = {};
+    (APP.rawSales ? APP.rawSales.data : []).forEach(r => {
+      if (typeof r[sc.TOTAL_PAYMENT] !== 'number') return;
+      const y = r[sc.YEAR];
+      if (!y) return;
+      yMap[y] = (yMap[y] || 0) + r[sc.TOTAL_PAYMENT];
+    });
+    const years = Object.keys(yMap).sort();
+    renderChart('sa-trendChart', {
+      type: 'bar',
+      data: {
+        labels: years,
+        datasets: [{
+          label: 'Net Revenue', data: years.map(y => yMap[y]),
+          backgroundColor: years.map((_, i) => ['rgba(34,197,94,0.75)', 'rgba(96,165,250,0.75)'][i % 2]),
+          borderRadius: 4,
+          datalabels: { display: true, anchor: 'end', align: 'top', color: '#86EFAC', font: { size: 10, weight: '700' }, formatter: v => fmtShort(v) }
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        layout: { padding: { top: 24 } },
+        plugins: { legend: { display: false }, datalabels: {}, tooltip: { backgroundColor: '#0D1F14', callbacks: { label: ctx => ` ${fmtB(ctx.parsed.y)}` } } },
+        scales: {
+          x: { ticks: { color: '#4ADE80' }, grid: { color: 'rgba(34,197,94,0.05)' } },
+          y: { ticks: { color: '#4ADE80', callback: v => fmtShort(v) }, grid: { color: 'rgba(34,197,94,0.06)' } }
+        }
+      }
+    });
+    return;
+  }
+
+  const currMo    = monthlyTotals(currRows, sc, sc.TOTAL_PAYMENT);
+  const prevMo    = monthlyTotals(prevRows, sc, sc.TOTAL_PAYMENT);
+  const activeMo  = currMo.map((v, i) => v > 0 || prevMo[i] > 0);
+  const labels    = MONTHS.filter((_, i) => activeMo[i]);
+  const currVals  = currMo.filter((_, i) => activeMo[i]);
+  const prevVals  = prevMo.filter((_, i) => activeMo[i]);
+
+  renderChart('sa-trendChart', {
+    type: 'bar',
+    data: { labels, datasets: [
+      {
+        type: 'bar', label: getDateRangeLabel(), data: currVals,
+        backgroundColor: 'rgba(34,197,94,0.7)', borderRadius: 4,
+        datalabels: { display: true, anchor: 'end', align: 'top', color: '#22C55E', font: { size: 9, weight: '700' }, formatter: v => v > 0 ? fmtShort(v) : null }
+      },
+      {
+        type: 'line', label: getPrevYearLabel(), data: prevVals,
+        borderColor: '#FBBF24', borderDash: [5, 3], borderWidth: 1.5,
+        pointRadius: 2, tension: 0.3, fill: false, datalabels: { display: false }
+      }
+    ]},
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      layout: { padding: { top: 24, right: 8 } },
+      plugins: {
+        legend: { labels: { color: '#86EFAC', font: { size: 10 }, boxWidth: 12, padding: 10 } },
+        datalabels: {},
+        tooltip: { backgroundColor: '#0D1F14', borderColor: 'rgba(34,197,94,0.2)', borderWidth: 1, callbacks: { label: ctx => ` ${ctx.dataset.label}: ${fmtB(ctx.parsed.y)}` } }
+      },
+      scales: {
+        x: { ticks: { color: '#4ADE80', font: { size: 10 } }, grid: { color: 'rgba(34,197,94,0.05)' } },
+        y: { ticks: { color: '#4ADE80', font: { size: 9 }, callback: v => fmtShort(v) }, grid: { color: 'rgba(34,197,94,0.06)' } }
+      }
+    }
+  });
+}
+
+function renderSaRepChart(currRows, sc) {
+  const repMap = {};
+  currRows.forEach(r => {
+    const rep = r[sc.SALES_REP]; if (!rep) return;
+    const name = rep.toString().trim().replace(/-WS\d+$/i, '');
+    repMap[name] = (repMap[name] || 0) + (parseFloat(r[sc.TOTAL_PAYMENT]) || 0);
+  });
+
+  const sorted = Object.entries(repMap)
+    .filter(([k]) => k && k !== 'Nội bộ' && k !== 'Ban Giám Đốc')
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8);
+  const labels = sorted.map(([k]) => k.length > 18 ? k.slice(0, 17) + '…' : k);
+  const vals   = sorted.map(([, v]) => v);
+
+  renderChart('sa-repChart', {
+    type: 'bar',
+    data: { labels, datasets: [{ data: vals, backgroundColor: vals.map((_, i) => `rgba(34,197,94,${0.9 - i * 0.08})`), borderRadius: 4, datalabels: { display: true, anchor: 'end', align: 'end', color: '#86EFAC', font: { size: 9, weight: '700' }, formatter: v => fmtShort(v) } }] },
+    options: {
+      indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+      layout: { padding: { right: 60 } },
+      plugins: { legend: { display: false }, datalabels: {}, tooltip: { backgroundColor: '#0D1F14', callbacks: { label: ctx => ` ${fmtB(ctx.parsed.x)}` } } },
+      scales: {
+        x: { ticks: { color: '#4ADE80', font: { size: 9 }, callback: v => fmtShort(v) }, grid: { color: 'rgba(34,197,94,0.05)' } },
+        y: { ticks: { color: '#86EFAC', font: { size: 9 } }, grid: { display: false } }
+      }
+    }
+  });
+}
+
+// ==========================================
+// SALES — PRODUCT TABLE
+// ==========================================
+
+function renderSaProductTable() {
+  if (!APP.rawSales) return;
+  const sc       = APP.rawSales.cols;
+  const currRows = getFilteredSales();
+  const prevRows = getFilteredSalesPrevYear();
+
+  const actMap = {}, prevMap = {}, qtyMap = {};
+  currRows.forEach(r => {
+    const k = (r[sc.PROD_NAME] || '').trim(); if (!k) return;
+    actMap[k]  = (actMap[k]  || 0) + (parseFloat(r[sc.TOTAL_PAYMENT]) || 0);
+    qtyMap[k]  = (qtyMap[k]  || 0) + (parseFloat(r[sc.TOTAL_QTY])    || 0);
+  });
+  prevRows.forEach(r => {
+    const k = (r[sc.PROD_NAME] || '').trim(); if (!k) return;
+    prevMap[k] = (prevMap[k] || 0) + (parseFloat(r[sc.TOTAL_PAYMENT]) || 0);
+  });
+
+  const gtActual = Object.values(actMap).reduce((s, v) => s + v, 0);
+  let rows = Object.keys(actMap).map(p => {
+    const actual = actMap[p] || 0, prev = prevMap[p] || 0, qty = qtyMap[p] || 0;
+    const gr = growthRate(actual, prev);
+    return {
+      product: p, actual, prev, qty,
+      totalPct:   gtActual ? (actual / gtActual) * 100 : 0,
+      growthPct:  isFinite(gr) ? gr : null,
+      tier:       computeTier(gr, prev)
+    };
+  });
+
+  const search = APP.tableSearch.saProduct;
+  if (search) rows = rows.filter(r => r.product.toLowerCase().includes(search));
+  sortRows(rows, APP.sortState.saProduct);
+
+  const tbody = document.getElementById('sa-productTableBody');
+  const tfoot = document.getElementById('sa-productTableFoot');
+  if (!tbody || !tfoot) return;
+
+  tbody.innerHTML = rows.map((r, i) => `
+    <tr onclick="openSaProductDrilldown('${escapeHtml(r.product)}')">
+      <td class="text-center sticky-col sticky-col-1">${i + 1}</td>
+      <td class="sticky-col sticky-col-2"><span class="product-name-clamp" title="${escapeHtml(r.product)}">${escapeHtml(r.product)}</span></td>
+      <td class="text-right text-primary-cell">${fmtB(r.actual)}</td>
+      <td class="text-right">${r.totalPct.toFixed(1)}%</td>
+      <td class="text-right">${r.qty.toLocaleString('vi-VN', { maximumFractionDigits: 0 })}</td>
+      <td class="text-right ${growthClass(r.growthPct)}">${fmtGrowth(r.growthPct)}</td>
+      <td class="text-center">${tierBadge(r.tier)}</td>
+    </tr>`).join('');
+
+  const gtPrev = Object.values(prevMap).reduce((s, v) => s + v, 0);
+  const gtQty  = Object.values(qtyMap).reduce((s, v) => s + v, 0);
+  const gtGr   = growthRate(gtActual, gtPrev);
+  tfoot.innerHTML = `<tr>
+    <td class="sticky-col sticky-col-1">—</td>
+    <td class="sticky-col sticky-col-2">Grand Total</td>
+    <td class="text-right">${fmtB(gtActual)}</td>
+    <td class="text-right">100.0%</td>
+    <td class="text-right">${gtQty.toLocaleString('vi-VN', { maximumFractionDigits: 0 })}</td>
+    <td class="text-right ${growthClass(gtGr)}">${fmtGrowth(gtGr)}</td>
+    <td></td>
+  </tr>`;
+}
+
+function sortSaProduct(col) { toggleSort('saProduct', col); renderSaProductTable(); }
+
+// ==========================================
+// SALES — CUSTOMER TABLE
+// ==========================================
+
+function renderSaCustomerTable() {
+  if (!APP.rawSales) return;
+  const sc       = APP.rawSales.cols;
+  const currRows = getFilteredSales();
+  const prevRows = getFilteredSalesPrevYear();
+
+  const actMap = {}, prevMap = {}, qtyMap = {}, chMap = {};
+  currRows.forEach(r => {
+    const k = (r[sc.CUST_FORMATTED] || r[sc.CUST_NAME] || '').toString().trim(); if (!k) return;
+    actMap[k]  = (actMap[k]  || 0) + (parseFloat(r[sc.TOTAL_PAYMENT]) || 0);
+    qtyMap[k]  = (qtyMap[k]  || 0) + (parseFloat(r[sc.TOTAL_QTY])    || 0);
+    if (!chMap[k]) chMap[k]  = (r[sc.CHANNEL] || '').trim();
+  });
+  prevRows.forEach(r => {
+    const k = (r[sc.CUST_FORMATTED] || r[sc.CUST_NAME] || '').toString().trim(); if (!k) return;
+    prevMap[k] = (prevMap[k] || 0) + (parseFloat(r[sc.TOTAL_PAYMENT]) || 0);
+  });
+
+  const gtActual = Object.values(actMap).reduce((s, v) => s + v, 0);
+  let rows = Object.keys(actMap).map(c => {
+    const actual = actMap[c] || 0, prev = prevMap[c] || 0, qty = qtyMap[c] || 0;
+    const gr = growthRate(actual, prev);
+    return {
+      customer: c, channel: chMap[c] || '', actual, prev, qty,
+      totalPct:  gtActual ? (actual / gtActual) * 100 : 0,
+      growthPct: isFinite(gr) ? gr : null,
+      tier:      computeTier(gr, prev)
+    };
+  });
+
+  const search = APP.tableSearch.saCustomer;
+  if (search) rows = rows.filter(r =>
+    r.customer.toLowerCase().includes(search) ||
+    r.channel.toLowerCase().includes(search)
+  );
+  sortRows(rows, APP.sortState.saCustomer);
+
+  const tbody = document.getElementById('sa-customerTableBody');
+  const tfoot = document.getElementById('sa-customerTableFoot');
+  if (!tbody || !tfoot) return;
+
+  tbody.innerHTML = rows.map((r, i) => `
+    <tr onclick="openSaCustomerDrilldown('${escapeHtml(r.customer)}')">
+      <td class="text-center sticky-col sticky-col-1">${i + 1}</td>
+      <td class="sticky-col sticky-col-2" style="font-weight:600;max-width:160px;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(r.customer)}">${escapeHtml(r.customer)}</td>
+      <td><span class="badge badge-${r.channel === 'MT' ? 'green' : r.channel === 'ECOMMERCE' ? 'blue' : 'amber'}">${r.channel || '--'}</span></td>
+      <td class="text-right text-primary-cell">${fmtB(r.actual)}</td>
+      <td class="text-right">${r.totalPct.toFixed(1)}%</td>
+      <td class="text-right">${r.qty.toLocaleString('vi-VN', { maximumFractionDigits: 0 })}</td>
+      <td class="text-right ${growthClass(r.growthPct)}">${fmtGrowth(r.growthPct)}</td>
+      <td class="text-center">${tierBadge(r.tier)}</td>
+    </tr>`).join('');
+
+  const gtPrev = Object.values(prevMap).reduce((s, v) => s + v, 0);
+  const gtQty  = Object.values(qtyMap).reduce((s, v) => s + v, 0);
+  const gtGr   = growthRate(gtActual, gtPrev);
+  tfoot.innerHTML = `<tr>
+    <td class="sticky-col sticky-col-1">—</td>
+    <td class="sticky-col sticky-col-2">Grand Total</td>
+    <td></td>
+    <td class="text-right">${fmtB(gtActual)}</td>
+    <td class="text-right">100.0%</td>
+    <td class="text-right">${gtQty.toLocaleString('vi-VN', { maximumFractionDigits: 0 })}</td>
+    <td class="text-right ${growthClass(gtGr)}">${fmtGrowth(gtGr)}</td>
+    <td></td>
+  </tr>`;
+}
+
+function sortSaCustomer(col) { toggleSort('saCustomer', col); renderSaCustomerTable(); }
+
+// ==========================================
+// DRILLDOWN MODALS
+// ==========================================
+
+function openSaProductDrilldown(productName) {
+  if (!APP.rawSales) return;
+  APP.drilldownProduct = productName;
+  APP.sortState.saProductDrilldown = { col: 'actual', dir: 'desc' };
+  const sc       = APP.rawSales.cols;
+  const currRows = getFilteredSales().filter(r => (r[sc.PROD_NAME] || '').trim() === productName);
+
+  const actMap = {}, qtyMap = {}, chMap = {};
+  currRows.forEach(r => {
+    const k = (r[sc.CUST_FORMATTED] || r[sc.CUST_NAME] || '').toString().trim(); if (!k) return;
+    actMap[k]  = (actMap[k]  || 0) + (parseFloat(r[sc.TOTAL_PAYMENT]) || 0);
+    qtyMap[k]  = (qtyMap[k]  || 0) + (parseFloat(r[sc.TOTAL_QTY])    || 0);
+    if (!chMap[k]) chMap[k] = (r[sc.CHANNEL] || '').trim();
+  });
+
+  const gtActual = Object.values(actMap).reduce((s, v) => s + v, 0);
+  let rows = Object.keys(actMap).map(c => ({
+    customer: c, channel: chMap[c] || '', actual: actMap[c] || 0, qty: qtyMap[c] || 0,
+    totalPct: gtActual ? (actMap[c] / gtActual) * 100 : 0
+  }));
+
+  const search = APP.tableSearch.saProductDrilldown;
+  if (search) rows = rows.filter(r => r.customer.toLowerCase().includes(search));
+  sortRows(rows, APP.sortState.saProductDrilldown);
+
+  document.getElementById('sa-productDrilldownTitle').textContent    = 'Customer Breakdown';
+  document.getElementById('sa-productDrilldownSubtitle').textContent = productName;
+
+  const tbody = document.getElementById('sa-productDrilldownBody');
+  const tfoot = document.getElementById('sa-productDrilldownFoot');
+  tbody.innerHTML = rows.map((r, i) => `
+    <tr>
+      <td class="text-center sticky-col sticky-col-1">${i + 1}</td>
+      <td class="sticky-col sticky-col-2" style="font-weight:600;">${escapeHtml(r.customer)}</td>
+      <td><span class="badge badge-${r.channel === 'MT' ? 'green' : r.channel === 'ECOMMERCE' ? 'blue' : 'amber'}">${r.channel || '--'}</span></td>
+      <td class="text-right text-primary-cell">${fmtB(r.actual)}</td>
+      <td class="text-right">${r.totalPct.toFixed(1)}%</td>
+      <td class="text-right">${r.qty.toLocaleString('vi-VN', { maximumFractionDigits: 0 })}</td>
+    </tr>`).join('');
+
+  const gtQty = rows.reduce((s, r) => s + r.qty, 0);
+  tfoot.innerHTML = `<tr>
+    <td class="sticky-col sticky-col-1">—</td>
+    <td class="sticky-col sticky-col-2">Total</td>
+    <td></td>
+    <td class="text-right">${fmtB(gtActual)}</td>
+    <td class="text-right">100.0%</td>
+    <td class="text-right">${gtQty.toLocaleString('vi-VN', { maximumFractionDigits: 0 })}</td>
+  </tr>`;
+
+  document.getElementById('sa-productDrilldownModal').classList.remove('hidden');
+}
+
+function closeSaProductDrilldown() {
+  document.getElementById('sa-productDrilldownModal').classList.add('hidden');
+  APP.drilldownProduct = null;
+}
+
+function sortSaProductDrilldown(col) {
+  toggleSort('saProductDrilldown', col);
+  if (APP.drilldownProduct) openSaProductDrilldown(APP.drilldownProduct);
+}
+
+function openSaCustomerDrilldown(customerName) {
+  if (!APP.rawSales) return;
+  APP.drilldownCustomer = customerName;
+  APP.sortState.saCustomerDrilldown = { col: 'actual', dir: 'desc' };
+  const sc       = APP.rawSales.cols;
+  const currRows = getFilteredSales().filter(r => {
+    const c = (r[sc.CUST_FORMATTED] || r[sc.CUST_NAME] || '').toString().trim();
+    return c === customerName;
+  });
+
+  const actMap = {}, qtyMap = {};
+  currRows.forEach(r => {
+    const k = (r[sc.PROD_NAME] || '').trim(); if (!k) return;
+    actMap[k]  = (actMap[k]  || 0) + (parseFloat(r[sc.TOTAL_PAYMENT]) || 0);
+    qtyMap[k]  = (qtyMap[k]  || 0) + (parseFloat(r[sc.TOTAL_QTY])    || 0);
+  });
+
+  const gtActual = Object.values(actMap).reduce((s, v) => s + v, 0);
+  let rows = Object.keys(actMap).map(p => ({
+    product: p, actual: actMap[p] || 0, qty: qtyMap[p] || 0,
+    totalPct: gtActual ? (actMap[p] / gtActual) * 100 : 0
+  }));
+
+  const search = APP.tableSearch.saCustomerDrilldown;
+  if (search) rows = rows.filter(r => r.product.toLowerCase().includes(search));
+  sortRows(rows, APP.sortState.saCustomerDrilldown);
+
+  document.getElementById('sa-customerDrilldownTitle').textContent    = 'Product Breakdown';
+  document.getElementById('sa-customerDrilldownSubtitle').textContent = customerName;
+
+  const tbody = document.getElementById('sa-customerDrilldownBody');
+  const tfoot = document.getElementById('sa-customerDrilldownFoot');
+  tbody.innerHTML = rows.map((r, i) => `
+    <tr>
+      <td class="text-center sticky-col sticky-col-1">${i + 1}</td>
+      <td class="sticky-col sticky-col-2"><span class="product-name-clamp" title="${escapeHtml(r.product)}">${escapeHtml(r.product)}</span></td>
+      <td class="text-right text-primary-cell">${fmtB(r.actual)}</td>
+      <td class="text-right">${r.totalPct.toFixed(1)}%</td>
+      <td class="text-right">${r.qty.toLocaleString('vi-VN', { maximumFractionDigits: 0 })}</td>
+    </tr>`).join('');
+
+  const gtQty = rows.reduce((s, r) => s + r.qty, 0);
+  tfoot.innerHTML = `<tr>
+    <td class="sticky-col sticky-col-1">—</td>
+    <td class="sticky-col sticky-col-2">Total</td>
+    <td class="text-right">${fmtB(gtActual)}</td>
+    <td class="text-right">100.0%</td>
+    <td class="text-right">${gtQty.toLocaleString('vi-VN', { maximumFractionDigits: 0 })}</td>
+  </tr>`;
+
+  document.getElementById('sa-customerDrilldownModal').classList.remove('hidden');
+}
+
+function closeSaCustomerDrilldown() {
+  document.getElementById('sa-customerDrilldownModal').classList.add('hidden');
+  APP.drilldownCustomer = null;
+}
+
+function sortSaCustomerDrilldown(col) {
+  toggleSort('saCustomerDrilldown', col);
+  if (APP.drilldownCustomer) openSaCustomerDrilldown(APP.drilldownCustomer);
+}
+
+// Close modals on backdrop click
+['sa-productDrilldownModal', 'sa-customerDrilldownModal', 'ov-monthlyModal',
+ 'ch-customerDrilldownModal', 'ch-productDrilldownModal'].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('click', function(e) { if (e.target === this) this.classList.add('hidden'); });
+});
+
+// ==========================================
+// THEME
+// ==========================================
+function initTheme() {
+  const saved = tryGet(() => localStorage.getItem('ARKO_THEME')) || 'dark';
+  applyTheme(saved, false);
+}
+
+function toggleTheme() {
+  const isLight = document.body.classList.contains('light-theme');
+  applyTheme(isLight ? 'dark' : 'light', true);
+}
+
+function applyTheme(theme, save) {
+  const isLight = theme === 'light';
+  document.body.classList.toggle('light-theme', isLight);
+  document.body.classList.toggle('dark-theme',  !isLight);
+  const icon  = document.getElementById('themeIcon');
+  const label = document.getElementById('themeLabel');
+  if (icon)  icon.className   = isLight ? 'fas fa-moon' : 'fas fa-sun';
+  if (label) label.textContent = isLight ? 'Dark' : 'Light';
+  if (save) trySet(() => localStorage.setItem('ARKO_THEME', theme));
+  Object.values(APP.chartInstances).forEach(c => {
+    if (c && c.options) { try { c.update('none'); } catch (e) {} }
+  });
+}
+
+initTheme();
+
+// ==========================================
+// LOADING & TOAST
+// ==========================================
+function showLoading(show) {
+  const el = document.getElementById('loadingOverlay');
+  if (el) el.classList.toggle('hidden', !show);
+}
+
+let _toastTimer;
+function showToast(msg, type = 'info') {
+  const el = document.getElementById('toastEl');
+  if (!el) return;
+  const icons = { success: '✓', error: '✗', warning: '⚠', info: 'ℹ' };
+  el.innerHTML        = `${icons[type] || ''} ${msg}`;
+  el.className        = `toast ${type} show`;
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => el.classList.remove('show'), 3500);
+}
+
+// ==========================================
+// AUTHENTICATION
+// ==========================================
+(function showAuthOverlay() {
+  const overlay = document.getElementById('auth-overlay');
+  if (overlay) {
+    overlay.style.display = 'flex';
+    setTimeout(() => {
+      const inp = document.getElementById('auth-password-input');
+      if (inp) inp.focus();
+    }, 350);
+  }
+})();
+
+function confirmPassword() {
+  const input   = document.getElementById('auth-password-input');
+  const btn     = document.getElementById('auth-confirm-btn');
+  const btnText = document.getElementById('auth-btn-text');
+  const btnIcon = document.getElementById('auth-btn-icon');
+  const spinner = document.getElementById('auth-spinner');
+  const errorEl = document.getElementById('auth-error');
+  const pw      = input.value;
+  if (!pw) { shakeAuthInput(input); return; }
+
+  btn.disabled       = true;
+  btnText.textContent = 'Verifying...';
+  btnIcon.classList.add('hidden');
+  spinner.classList.remove('hidden');
+  errorEl.classList.add('hidden');
+
+  google.script.run
+    .withSuccessHandler(function(ok) {
+      if (ok) {
+        const overlay = document.getElementById('auth-overlay');
+        overlay.classList.add('auth-hidden');
+        setTimeout(() => { overlay.style.display = 'none'; }, 450);
+      } else {
+        btn.disabled        = false;
+        btnText.textContent = 'Access Dashboard';
+        btnIcon.classList.remove('hidden');
+        spinner.classList.add('hidden');
+        errorEl.classList.remove('hidden');
+        input.value = '';
+        shakeAuthInput(input);
+        input.focus();
+      }
+    })
+    .withFailureHandler(function() {
+      btn.disabled        = false;
+      btnText.textContent = 'Access Dashboard';
+      btnIcon.classList.remove('hidden');
+      spinner.classList.add('hidden');
+      errorEl.classList.remove('hidden');
+      input.value = '';
+      shakeAuthInput(input);
+    })
+    .verifyPassword(pw);
+}
+
+function shakeAuthInput(input) {
+  input.classList.remove('shake');
+  void input.offsetWidth;
+  input.classList.add('shake');
+  setTimeout(() => input.classList.remove('shake'), 500);
+}
+
+function toggleAuthPassword() {
+  const inp = document.getElementById('auth-password-input');
+  const ico = document.getElementById('auth-eye-icon');
+  if (inp.type === 'password') { inp.type = 'text';     ico.className = 'fas fa-eye-slash'; }
+  else                          { inp.type = 'password'; ico.className = 'fas fa-eye'; }
+}
+</script>

@@ -1,0 +1,1113 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ARKO — KPI Performance Dashboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+  <?!= include('CSS') ?>
+
+  <!-- ==========================================
+       DATE RANGE PICKER — ADDITIONAL STYLES
+       ========================================== -->
+  <style>
+    /* Trigger button in filter bar */
+    .drp-trigger-btn {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      border-radius: var(--radius-sm);
+      padding: 0 0.75rem;
+      height: 32px;
+      font-size: 0.78rem;
+      font-family: inherit;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      white-space: nowrap;
+      min-width: 200px;
+    }
+    .drp-trigger-btn i { color: var(--accent); font-size: 0.72rem; flex-shrink: 0; }
+    .drp-trigger-btn:hover {
+      border-color: var(--border-active);
+      box-shadow: 0 0 0 2px var(--accent-glow);
+    }
+    .drp-trigger-btn.active {
+      border-color: var(--border-active);
+      background: var(--accent-light);
+    }
+
+    /* Modal backdrop */
+    .drp-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 7000;
+      pointer-events: none;
+    }
+    .drp-modal.open { pointer-events: all; }
+    .drp-modal.hidden { display: none !important; }
+
+    .drp-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(2px);
+    }
+
+    /* Card container — positioned below filter bar */
+    .drp-card {
+      position: absolute;
+      top: 110px;
+      left: var(--spacing-xl);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      box-shadow: var(--shadow-lg), 0 0 40px rgba(34,197,94,0.12);
+      overflow: hidden;
+      animation: drpIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      min-width: 720px;
+      z-index: 1;
+    }
+
+    @keyframes drpIn {
+      from { opacity: 0; transform: translateY(-10px) scale(0.97); }
+      to   { opacity: 1; transform: translateY(0)   scale(1);    }
+    }
+
+    /* Header */
+    .drp-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 13px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-card-alt);
+    }
+    .drp-header-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+    .drp-header-left i { color: var(--accent); }
+    .drp-range-display {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--accent);
+      font-family: 'JetBrains Mono', monospace;
+      background: var(--accent-light);
+      border: 1px solid var(--border-active);
+      border-radius: var(--radius-sm);
+      padding: 3px 10px;
+      letter-spacing: 0.02em;
+    }
+
+    /* Body: presets + calendars */
+    .drp-body {
+      display: flex;
+    }
+
+    /* Presets sidebar */
+    .drp-presets {
+      width: 158px;
+      flex-shrink: 0;
+      padding: 14px 10px;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .drp-presets-label {
+      font-size: 0.58rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-dim);
+      padding: 0 6px;
+      margin-bottom: 6px;
+    }
+    .drp-preset {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 0.74rem;
+      font-weight: 500;
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: all 0.15s;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+    }
+    .drp-preset i {
+      font-size: 0.65rem;
+      color: var(--text-dim);
+      width: 13px;
+      text-align: center;
+      flex-shrink: 0;
+      transition: color 0.15s;
+    }
+    .drp-preset:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+      border-color: var(--border);
+    }
+    .drp-preset:hover i { color: var(--accent); }
+    .drp-preset.active {
+      background: var(--accent-light);
+      color: var(--accent);
+      border-color: var(--border-active);
+      font-weight: 600;
+    }
+    .drp-preset.active i { color: var(--accent); }
+
+    /* Calendars area */
+    .drp-calendars-wrap {
+      flex: 1;
+      display: flex;
+      align-items: flex-start;
+      gap: 0;
+      padding: 16px 6px 16px 6px;
+    }
+
+    .drp-nav-arrow {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      width: 26px;
+      height: 26px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.65rem;
+      transition: all 0.15s;
+      flex-shrink: 0;
+      align-self: flex-start;
+      margin-top: 6px;
+    }
+    .drp-nav-arrow:hover {
+      background: var(--bg-hover);
+      border-color: var(--border-active);
+      color: var(--accent);
+    }
+
+    .drp-calendar {
+      flex: 1;
+      min-width: 216px;
+      padding: 0 10px;
+      user-select: none;
+    }
+
+    .drp-cal-divider {
+      width: 1px;
+      background: var(--border-light);
+      align-self: stretch;
+      flex-shrink: 0;
+      margin: 4px 2px;
+    }
+
+    .drp-cal-header {
+      text-align: center;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 10px;
+      padding: 4px 0;
+      letter-spacing: -0.01em;
+    }
+
+    .drp-cal-weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 1px;
+      margin-bottom: 3px;
+    }
+    .drp-cal-weekday {
+      text-align: center;
+      font-size: 0.55rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-dim);
+      padding: 3px 0;
+    }
+
+    .drp-cal-days {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 1px;
+    }
+
+    .drp-day {
+      text-align: center;
+      font-size: 0.71rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      padding: 5px 1px;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: background 0.1s, color 0.1s;
+      position: relative;
+      line-height: 1.4;
+    }
+    .drp-day:hover:not(.drp-day-empty):not(.drp-day-other) {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+    .drp-day.drp-day-empty  { cursor: default; }
+    .drp-day.drp-day-other  { color: var(--text-dim); opacity: 0.35; cursor: default; pointer-events: none; }
+    .drp-day.drp-day-today  { color: var(--accent); font-weight: 700; }
+    .drp-day.drp-day-today::after {
+      content: '';
+      position: absolute;
+      bottom: 2px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 3px; height: 3px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+
+    /* Range fill */
+    .drp-day.drp-in-range {
+      background: var(--accent-light);
+      color: var(--text-primary);
+      border-radius: 0;
+    }
+    .drp-day.drp-preview {
+      background: rgba(34, 197, 94, 0.07);
+      border-radius: 0;
+    }
+
+    /* Start / End caps */
+    .drp-day.drp-start {
+      background: var(--accent) !important;
+      color: #fff !important;
+      font-weight: 700;
+      border-radius: 5px 0 0 5px;
+    }
+    .drp-day.drp-end {
+      background: var(--accent) !important;
+      color: #fff !important;
+      font-weight: 700;
+      border-radius: 0 5px 5px 0;
+    }
+    .drp-day.drp-start.drp-end,
+    .drp-day.drp-start.drp-solo { border-radius: 5px !important; }
+
+    /* Footer */
+    .drp-footer {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      padding: 12px 20px;
+      border-top: 1px solid var(--border);
+      background: var(--bg-card-alt);
+    }
+    .drp-btn-cancel {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      padding: 0 14px;
+      height: 32px;
+      border-radius: var(--radius-sm);
+      font-size: 0.78rem;
+      font-family: inherit;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .drp-btn-cancel:hover { background: var(--bg-hover); border-color: var(--border-active); color: var(--text-primary); }
+    .drp-btn-apply {
+      background: var(--accent);
+      border: none;
+      color: #fff;
+      padding: 0 16px;
+      height: 32px;
+      border-radius: var(--radius-sm);
+      font-size: 0.78rem;
+      font-family: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.15s;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .drp-btn-apply i { font-size: 0.68rem; }
+    .drp-btn-apply:hover { background: var(--accent-hover); transform: translateY(-1px); }
+    .drp-btn-apply:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+    /* Light theme overrides */
+    body.light-theme .drp-card { box-shadow: 0 8px 32px rgba(22,163,74,0.12), 0 2px 8px rgba(0,0,0,0.06); }
+    body.light-theme .drp-backdrop { background: rgba(0,0,0,0.15); }
+  </style>
+</head>
+<body>
+
+<!-- LOADING OVERLAY -->
+<div id="loadingOverlay" class="loading-overlay">
+  <div class="spinner"></div>
+  <div class="loading-text">Loading ARKO Dashboard...</div>
+</div>
+
+<!-- ============================
+     NAVBAR
+     ============================ -->
+<nav class="nav-bar">
+  <div class="nav-brand">
+    <div class="nav-brand-logo"><i class="fas fa-leaf"></i></div>
+    <div class="nav-brand-text">
+      <span class="brand-name">ARKOPHARMA</span>
+      <span class="brand-sub">KPI Performance</span>
+    </div>
+  </div>
+
+  <div class="nav-tabs">
+    <div class="nav-tab active" data-page="overview" onclick="switchPage('overview')">
+      <i class="fas fa-chart-bar"></i><span>Overview</span>
+    </div>
+    <div class="nav-tab" data-page="channel" onclick="switchPage('channel')">
+      <i class="fas fa-layer-group"></i><span>Channel</span>
+    </div>
+    <div class="nav-tab" data-page="sales" onclick="switchPage('sales')">
+      <i class="fas fa-box-open"></i><span>Sales Analytics</span>
+    </div>
+  </div>
+
+  <div class="nav-actions">
+    <button id="themeToggleBtn" class="theme-toggle-btn" onclick="toggleTheme()">
+      <i id="themeIcon" class="fas fa-sun"></i>
+      <span id="themeLabel">Light</span>
+    </button>
+  </div>
+</nav>
+
+<!-- ============================
+     FILTER BAR
+     ============================ -->
+<div class="filter-bar" id="filterBar">
+
+  <!-- Date Range Picker trigger -->
+  <div class="filter-group">
+    <label class="filter-label">Date Range</label>
+    <button id="drp-trigger-btn" class="drp-trigger-btn" onclick="drpOpen()">
+      <i class="fas fa-calendar-alt"></i>
+      <span id="drp-trigger-label">Select date range</span>
+    </button>
+  </div>
+
+  <!-- Channel Filter -->
+  <div class="filter-group">
+    <label class="filter-label">Channel</label>
+    <select class="filter-select" id="filterChannel">
+      <option value="All">All Channels</option>
+      <option value="ECOMMERCE">ECOMMERCE</option>
+      <option value="MT">MT</option>
+      <option value="GT">GT</option>
+    </select>
+  </div>
+
+  <div class="filter-actions">
+    <button class="btn-reset" onclick="handleReset()"><i class="fas fa-times"></i> Reset</button>
+    <div class="filter-divider"></div>
+    <button id="refreshBtn" class="btn-refresh" onclick="handleRefresh()">
+      <i class="fas fa-sync-alt"></i> Refresh
+    </button>
+  </div>
+</div>
+
+<!-- ============================
+     DATE RANGE PICKER MODAL
+     ============================ -->
+<div id="drp-modal" class="drp-modal hidden">
+  <div class="drp-backdrop" onclick="drpCancel()"></div>
+  <div class="drp-card">
+
+    <!-- Header -->
+    <div class="drp-header">
+      <div class="drp-header-left">
+        <i class="fas fa-calendar-alt"></i>
+        <span>Select Date Range</span>
+      </div>
+      <span id="drp-range-display" class="drp-range-display">--</span>
+    </div>
+
+    <!-- Body -->
+    <div class="drp-body">
+
+      <!-- Quick Presets -->
+      <div class="drp-presets">
+        <div class="drp-presets-label">Quick Presets</div>
+        <button class="drp-preset" data-preset="today"     onclick="drpPreset('today')">
+          <i class="fas fa-calendar-day"></i>Today
+        </button>
+        <button class="drp-preset" data-preset="yesterday" onclick="drpPreset('yesterday')">
+          <i class="fas fa-clock-rotate-left"></i>Yesterday
+        </button>
+        <button class="drp-preset" data-preset="last7"     onclick="drpPreset('last7')">
+          <i class="fas fa-calendar-week"></i>Last 7 Days
+        </button>
+        <button class="drp-preset" data-preset="last30"    onclick="drpPreset('last30')">
+          <i class="fas fa-calendar-days"></i>Last 30 Days
+        </button>
+        <button class="drp-preset" data-preset="thisMonth" onclick="drpPreset('thisMonth')">
+          <i class="fas fa-calendar"></i>This Month
+        </button>
+        <button class="drp-preset" data-preset="lastMonth" onclick="drpPreset('lastMonth')">
+          <i class="fas fa-arrow-left"></i>Last Month
+        </button>
+        <button class="drp-preset" data-preset="thisYear"  onclick="drpPreset('thisYear')">
+          <i class="fas fa-calendar-check"></i>This Year
+        </button>
+        <button class="drp-preset" data-preset="lastYear"  onclick="drpPreset('lastYear')">
+          <i class="fas fa-calendar-minus"></i>Last Year
+        </button>
+        <button class="drp-preset" data-preset="max"       onclick="drpPreset('max')">
+          <i class="fas fa-infinity"></i>Max Range
+        </button>
+      </div>
+
+      <!-- Calendars -->
+      <div class="drp-calendars-wrap">
+        <button class="drp-nav-arrow" onclick="drpNav(-1)">
+          <i class="fas fa-chevron-left"></i>
+        </button>
+        <div id="drp-cal-left"  class="drp-calendar" onmouseleave="drpCalLeave()"></div>
+        <div class="drp-cal-divider"></div>
+        <div id="drp-cal-right" class="drp-calendar" onmouseleave="drpCalLeave()"></div>
+        <button class="drp-nav-arrow" onclick="drpNav(1)">
+          <i class="fas fa-chevron-right"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="drp-footer">
+      <button class="drp-btn-cancel" onclick="drpCancel()">Cancel</button>
+      <button class="drp-btn-apply"  id="drp-apply-btn" onclick="drpApplyAndClose()">
+        <i class="fas fa-check"></i>Apply Filter
+      </button>
+    </div>
+
+  </div>
+</div>
+<!-- END DATE RANGE PICKER MODAL -->
+
+
+<!-- ============================
+     PAGE: OVERVIEW
+     ============================ -->
+<div id="page-overview" class="dashboard-content">
+
+  <!-- ROW 1: KPI SUMMARY CARDS (3 cards) -->
+  <div class="kpi-grid kpi-grid-3" id="overviewKPIGrid">
+
+    <div class="kpi-card card-green">
+      <div class="kpi-header">
+        <div class="kpi-label">Total Revenue · Tổng Thanh Toán</div>
+        <span class="kpi-badge" id="ov-kpiRevBadge"></span>
+      </div>
+      <div class="kpi-value" id="ov-kpiRevValue">--</div>
+      <div class="kpi-sub" id="ov-kpiRevSub"></div>
+      <div style="display:flex; align-items:center; gap:8px; margin: 4px 0 2px;">
+        <div class="kpi-progress-bar" style="flex:1; margin:0;">
+          <div class="kpi-progress-fill green" id="ov-kpiRevAchBar" style="width:0%;"></div>
+        </div>
+        <span id="ov-kpiRevAchPct" class="kpi-ach-inline" style="font-size:0.72rem; font-weight:800; min-width:44px; text-align:right; font-family:'JetBrains Mono',monospace;">--</span>
+      </div>
+      <div class="kpi-spark-wrap">
+        <svg class="kpi-spark" id="ov-kpiRevSpark" viewBox="0 0 100 40" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="sg1" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#22C55E" stop-opacity="0.35"/>
+              <stop offset="100%" stop-color="#22C55E" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+        </svg>
+      </div>
+      <div class="kpi-footer">
+        <div>
+          <div class="kpi-foot-label">KPI Target (col F)</div>
+          <div class="kpi-foot-val" id="ov-kpiRevTarget">--</div>
+        </div>
+        <i class="fas fa-bullseye" style="color:var(--border); font-size:1rem;"></i>
+      </div>
+    </div>
+
+    <div class="kpi-card card-amber">
+      <div class="kpi-header">
+        <div class="kpi-label">YoY Revenue Growth</div>
+        <span class="kpi-badge" id="ov-kpiYoyBadge"></span>
+      </div>
+      <div class="kpi-value" id="ov-kpiYoyValue">--</div>
+      <div class="kpi-sub" id="ov-kpiYoySub"></div>
+      <div class="kpi-spark-wrap">
+        <svg class="kpi-spark" id="ov-kpiYoySpark" viewBox="0 0 100 40" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="sg3" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#FBBF24" stop-opacity="0.35"/>
+              <stop offset="100%" stop-color="#FBBF24" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+        </svg>
+      </div>
+      <div class="kpi-footer">
+        <div>
+          <div class="kpi-foot-label">Same Period Prior Year</div>
+          <div class="kpi-foot-val" id="ov-kpiYoyPrev">--</div>
+        </div>
+        <i class="fas fa-arrow-trend-up" style="color:var(--border); font-size:1rem;"></i>
+      </div>
+    </div>
+
+    <div class="kpi-card card-teal">
+      <div class="kpi-header">
+        <div class="kpi-label">Total Qty Sold</div>
+        <span class="kpi-badge" id="ov-kpiQtyBadge"></span>
+      </div>
+      <div class="kpi-value" id="ov-kpiQtyValue">--</div>
+      <div class="kpi-sub" id="ov-kpiQtySub"></div>
+      <div class="kpi-spark-wrap">
+        <svg class="kpi-spark" id="ov-kpiQtySpark" viewBox="0 0 100 40" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="sg4" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0.35"/>
+              <stop offset="100%" stop-color="#2DD4BF" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+        </svg>
+      </div>
+      <div class="kpi-footer">
+        <div>
+          <div class="kpi-foot-label">Prior Year Same Period</div>
+          <div class="kpi-foot-val" id="ov-kpiQtyPrev">--</div>
+        </div>
+        <i class="fas fa-boxes-stacked" style="color:var(--border); font-size:1rem;"></i>
+      </div>
+    </div>
+  </div>
+
+  <!-- ROW 2: MAIN CHART + ACHIEVEMENT TABLE -->
+  <div class="row-3col">
+    <div class="col-58">
+      <div class="chart-card" style="height:100%;">
+        <div class="chart-card-header">
+          <div>
+            <div class="chart-title">Revenue vs KPI — Monthly</div>
+            <div class="chart-subtitle">Actual vs Target · YoY comparison</div>
+          </div>
+          <div id="ov-mainLegend" class="custom-legend"></div>
+          <div class="view-toggles">
+            <button class="view-toggle-btn active" onclick="setOvChartView('month')"      id="ov-btnMonth">Month</button>
+            <button class="view-toggle-btn"        onclick="setOvChartView('cumulative')" id="ov-btnCum">Cumul.</button>
+          </div>
+        </div>
+        <div class="canvas-wrapper" style="min-height: 310px;">
+          <canvas id="ov-mainChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-42">
+      <div class="chart-card" style="height:100%;">
+        <div class="chart-card-header">
+          <div>
+            <div class="chart-title">Achievement by Channel</div>
+            <div class="chart-subtitle">KPI attainment % vs target</div>
+          </div>
+        </div>
+        <div id="ov-achContainer" style="display:flex; flex-direction:column; gap:16px; padding-top:4px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ROW 3: KPI vs ACTUAL DETAIL TABLE -->
+  <div class="chart-card">
+    <div class="chart-card-header">
+      <div>
+        <div class="chart-title">KPI vs Actual — Detail Table</div>
+        <div class="chart-subtitle">By Channel &amp; Account · Click row to see monthly breakdown</div>
+      </div>
+      <div class="table-search-wrap">
+        <i class="fas fa-search table-search-icon"></i>
+        <input type="text" class="table-search-input" placeholder="SEARCH ACCOUNT"
+          oninput="onTableSearch('ovKPI', this.value)">
+      </div>
+    </div>
+    <div class="table-container">
+      <table class="dashboard-table clickable" id="ov-kpiTable">
+        <thead>
+          <tr>
+            <th class="text-center sticky-col sticky-col-1" style="min-width:40px;width:40px;">No</th>
+            <th class="text-left sticky-col sticky-col-2" style="min-width:80px;" onclick="sortOvKPI('channel')">Channel <i class="fas fa-sort sort-icon" id="ovk-ch"></i></th>
+            <th class="text-left" onclick="sortOvKPI('account')">Account <i class="fas fa-sort sort-icon" id="ovk-ac"></i></th>
+            <th class="text-right" onclick="sortOvKPI('kpi')">KPI Target <i class="fas fa-sort sort-icon" id="ovk-kp"></i></th>
+            <th class="text-right" onclick="sortOvKPI('actual')">Actual <i class="fas fa-sort sort-icon" id="ovk-ac2"></i></th>
+            <th class="text-right" onclick="sortOvKPI('variance')">Variance <i class="fas fa-sort sort-icon" id="ovk-va"></i></th>
+            <th class="text-right" onclick="sortOvKPI('achPct')">Ach% <i class="fas fa-sort sort-icon" id="ovk-ach"></i></th>
+            <th class="text-right" onclick="sortOvKPI('totalRevPct')">% Total Rev <i class="fas fa-sort sort-icon" id="ovk-tr"></i></th>
+          </tr>
+        </thead>
+        <tbody id="ov-kpiTableBody"></tbody>
+        <tfoot id="ov-kpiTableFoot"></tfoot>
+      </table>
+    </div>
+  </div>
+</div>
+
+
+<!-- ============================
+     PAGE: CHANNEL
+     ============================ -->
+<div id="page-channel" class="dashboard-content hidden">
+  <div class="channel-grid" id="channelCardGrid"></div>
+
+  <div class="chart-card">
+    <div class="chart-card-header">
+      <div>
+        <div class="chart-title">Revenue by Channel — Monthly Trend</div>
+        <div class="chart-subtitle">Stacked · Click legend to toggle channels</div>
+      </div>
+      <div id="ch-trendLegend" class="custom-legend"></div>
+    </div>
+    <div class="canvas-wrapper" style="min-height: 280px;">
+      <canvas id="ch-trendChart"></canvas>
+    </div>
+  </div>
+
+  <div class="row-3col">
+    <div class="col-58">
+      <div class="chart-card" style="height:100%;">
+        <div class="chart-card-header">
+          <div>
+            <div class="chart-title">Channel Performance Detail</div>
+            <div class="chart-subtitle">All accounts vs KPI target</div>
+          </div>
+          <div class="table-search-wrap">
+            <i class="fas fa-search table-search-icon"></i>
+            <input type="text" class="table-search-input" placeholder="SEARCH"
+              oninput="onTableSearch('chAccount', this.value)">
+          </div>
+        </div>
+        <div class="table-container">
+          <table class="dashboard-table" id="ch-accountTable">
+            <thead>
+              <tr>
+                <th class="text-center sticky-col sticky-col-1" style="min-width:40px;width:40px;">No</th>
+                <th class="text-left sticky-col sticky-col-2" onclick="sortChAccount('channel')">Channel <i class="fas fa-sort sort-icon"></i></th>
+                <th class="text-left" onclick="sortChAccount('account')">Account <i class="fas fa-sort sort-icon"></i></th>
+                <th class="text-right" onclick="sortChAccount('kpi')">KPI <i class="fas fa-sort sort-icon"></i></th>
+                <th class="text-right" onclick="sortChAccount('actual')">Actual <i class="fas fa-sort sort-icon"></i></th>
+                <th class="text-right" onclick="sortChAccount('achPct')">Ach% <i class="fas fa-sort sort-icon"></i></th>
+                <th class="text-right" onclick="sortChAccount('variance')">Var. <i class="fas fa-sort sort-icon"></i></th>
+                <th class="text-center">Status</th>
+              </tr>
+            </thead>
+            <tbody id="ch-accountTableBody"></tbody>
+            <tfoot id="ch-accountTableFoot"></tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="col-42">
+      <div class="chart-card" style="height:100%;">
+        <div class="chart-card-header">
+          <div>
+            <div class="chart-title">Top Accounts — Revenue Mix</div>
+            <div class="chart-subtitle">Actual revenue distribution</div>
+          </div>
+        </div>
+        <div style="display:flex; gap:12px; align-items:center; flex:1; min-height:280px;">
+          <div class="canvas-wrapper" style="width:180px; flex-shrink:0; min-height:180px; align-self:center;">
+            <canvas id="ch-donutChart"></canvas>
+          </div>
+          <div id="ch-donutLegend" style="flex:1; display:flex; flex-direction:column; gap:0; overflow:auto; align-self:center;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ============================
+     PAGE: SALES ANALYTICS
+     ============================ -->
+<div id="page-sales" class="dashboard-content hidden">
+
+  <div class="kpi-grid kpi-grid-5" id="salesKPIGrid">
+    <div class="kpi-card card-green">
+      <div class="kpi-header"><div class="kpi-label">Total Revenue · Tổng TT</div><span class="kpi-badge" id="sa-kpiRevBadge"></span></div>
+      <div class="kpi-value" id="sa-kpiRevValue">--</div>
+      <div class="kpi-spark-wrap">
+        <svg class="kpi-spark" id="sa-kpiRevSpark" viewBox="0 0 100 40" preserveAspectRatio="none">
+          <defs><linearGradient id="sg5" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#22C55E" stop-opacity="0.3"/><stop offset="100%" stop-color="#22C55E" stop-opacity="0"/></linearGradient></defs>
+        </svg>
+      </div>
+      <div class="kpi-footer"><div><div class="kpi-foot-label">Prior Year</div><div class="kpi-foot-val" id="sa-kpiRevPrev">--</div></div><i class="fas fa-coins" style="color:var(--border);font-size:1rem;"></i></div>
+    </div>
+    <div class="kpi-card card-amber">
+      <div class="kpi-header"><div class="kpi-label">Gross Sales</div><span class="kpi-badge" id="sa-kpiGsBadge"></span></div>
+      <div class="kpi-value" id="sa-kpiGsValue">--</div>
+      <div class="kpi-spark-wrap">
+        <svg class="kpi-spark" id="sa-kpiGsSpark" viewBox="0 0 100 40" preserveAspectRatio="none">
+          <defs><linearGradient id="sg6" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#FBBF24" stop-opacity="0.3"/><stop offset="100%" stop-color="#FBBF24" stop-opacity="0"/></linearGradient></defs>
+        </svg>
+      </div>
+      <div class="kpi-footer"><div><div class="kpi-foot-label">Prior Year</div><div class="kpi-foot-val" id="sa-kpiGsPrev">--</div></div><i class="fas fa-chart-line" style="color:var(--border);font-size:1rem;"></i></div>
+    </div>
+    <div class="kpi-card card-rose">
+      <div class="kpi-header"><div class="kpi-label">Total Discount</div><span class="kpi-badge" id="sa-kpiDiscBadge"></span></div>
+      <div class="kpi-value" id="sa-kpiDiscValue">--</div>
+      <div class="kpi-spark-wrap">
+        <svg class="kpi-spark" id="sa-kpiDiscSpark" viewBox="0 0 100 40" preserveAspectRatio="none">
+          <defs><linearGradient id="sg7" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#F87171" stop-opacity="0.3"/><stop offset="100%" stop-color="#F87171" stop-opacity="0"/></linearGradient></defs>
+        </svg>
+      </div>
+      <div class="kpi-footer"><div><div class="kpi-foot-label">Discount %</div><div class="kpi-foot-val" id="sa-kpiDiscPct">--</div></div><i class="fas fa-tag" style="color:var(--border);font-size:1rem;"></i></div>
+    </div>
+    <div class="kpi-card card-teal">
+      <div class="kpi-header"><div class="kpi-label">Qty Sold</div><span class="kpi-badge" id="sa-kpiQtyBadge"></span></div>
+      <div class="kpi-value" id="sa-kpiQtyValue">--</div>
+      <div class="kpi-spark-wrap">
+        <svg class="kpi-spark" id="sa-kpiQtySpark" viewBox="0 0 100 40" preserveAspectRatio="none">
+          <defs><linearGradient id="sg8" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#2DD4BF" stop-opacity="0.3"/><stop offset="100%" stop-color="#2DD4BF" stop-opacity="0"/></linearGradient></defs>
+        </svg>
+      </div>
+      <div class="kpi-footer"><div><div class="kpi-foot-label">Prior Year</div><div class="kpi-foot-val" id="sa-kpiQtyPrev">--</div></div><i class="fas fa-box" style="color:var(--border);font-size:1rem;"></i></div>
+    </div>
+    <div class="kpi-card card-blue">
+      <div class="kpi-header"><div class="kpi-label">Active Customers</div><span class="kpi-badge" id="sa-kpiCustBadge"></span></div>
+      <div class="kpi-value" id="sa-kpiCustValue">--</div>
+      <div class="kpi-spark-wrap">
+        <svg class="kpi-spark" id="sa-kpiCustSpark" viewBox="0 0 100 40" preserveAspectRatio="none">
+          <defs><linearGradient id="sg9" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#60A5FA" stop-opacity="0.3"/><stop offset="100%" stop-color="#60A5FA" stop-opacity="0"/></linearGradient></defs>
+        </svg>
+      </div>
+      <div class="kpi-footer"><div><div class="kpi-foot-label">Prior Year</div><div class="kpi-foot-val" id="sa-kpiCustPrev">--</div></div><i class="fas fa-users" style="color:var(--border);font-size:1rem;"></i></div>
+    </div>
+  </div>
+
+  <div class="row-2col">
+    <div class="chart-card">
+      <div class="chart-card-header">
+        <div>
+          <div class="chart-title">Monthly Revenue Trend</div>
+          <div class="chart-subtitle">Actual sales by month · YoY comparison</div>
+        </div>
+        <div class="view-toggles">
+          <button class="view-toggle-btn active" onclick="setSalesTrendView('month')" id="sa-btnMonth">Month</button>
+          <button class="view-toggle-btn"        onclick="setSalesTrendView('year')"  id="sa-btnYear">Year</button>
+        </div>
+      </div>
+      <div class="canvas-wrapper" style="min-height: 240px;">
+        <canvas id="sa-trendChart"></canvas>
+      </div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-card-header">
+        <div>
+          <div class="chart-title">Revenue by Sales Rep</div>
+          <div class="chart-subtitle">Top performers · Actual net revenue</div>
+        </div>
+      </div>
+      <div class="canvas-wrapper" style="min-height: 240px;">
+        <canvas id="sa-repChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="row-2col">
+    <div class="chart-card">
+      <div class="chart-card-header">
+        <div>
+          <div class="chart-title">Revenue by Product</div>
+          <div class="chart-subtitle">Click row to see customer breakdown</div>
+        </div>
+        <div class="table-search-wrap">
+          <i class="fas fa-search table-search-icon"></i>
+          <input type="text" class="table-search-input" placeholder="SEARCH PRODUCT"
+            oninput="onTableSearch('saProduct', this.value)">
+        </div>
+      </div>
+      <div class="table-container">
+        <table class="dashboard-table clickable" id="sa-productTable">
+          <thead>
+            <tr>
+              <th class="text-center sticky-col sticky-col-1" style="min-width:40px;width:40px;">No</th>
+              <th class="text-left sticky-col sticky-col-2" style="min-width:180px;" onclick="sortSaProduct('product')">Product <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-right" onclick="sortSaProduct('actual')">Net Rev <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-right" onclick="sortSaProduct('totalPct')">% Total <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-right" onclick="sortSaProduct('qty')">Qty <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-right" onclick="sortSaProduct('growthPct')">YoY% <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-center" onclick="sortSaProduct('tier')">Tier <i class="fas fa-sort sort-icon"></i></th>
+            </tr>
+          </thead>
+          <tbody id="sa-productTableBody"></tbody>
+          <tfoot id="sa-productTableFoot"></tfoot>
+        </table>
+      </div>
+    </div>
+
+    <div class="chart-card">
+      <div class="chart-card-header">
+        <div>
+          <div class="chart-title">Revenue by Customer</div>
+          <div class="chart-subtitle">Click row to see product breakdown</div>
+        </div>
+        <div class="table-search-wrap">
+          <i class="fas fa-search table-search-icon"></i>
+          <input type="text" class="table-search-input" placeholder="SEARCH CUSTOMER"
+            oninput="onTableSearch('saCustomer', this.value)">
+        </div>
+      </div>
+      <div class="table-container">
+        <table class="dashboard-table clickable" id="sa-customerTable">
+          <thead>
+            <tr>
+              <th class="text-center sticky-col sticky-col-1" style="min-width:40px;width:40px;">No</th>
+              <th class="text-left sticky-col sticky-col-2" style="min-width:160px;" onclick="sortSaCustomer('customer')">Customer <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-left" onclick="sortSaCustomer('channel')">Channel <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-right" onclick="sortSaCustomer('actual')">Net Rev <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-right" onclick="sortSaCustomer('totalPct')">% Total <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-right" onclick="sortSaCustomer('qty')">Qty <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-right" onclick="sortSaCustomer('growthPct')">YoY% <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-center" onclick="sortSaCustomer('tier')">Tier <i class="fas fa-sort sort-icon"></i></th>
+            </tr>
+          </thead>
+          <tbody id="sa-customerTableBody"></tbody>
+          <tfoot id="sa-customerTableFoot"></tfoot>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ============================
+     PRODUCT DRILLDOWN MODAL
+     ============================ -->
+<div id="sa-productDrilldownModal" class="modal-backdrop hidden">
+  <div class="modal-card xl">
+    <div class="modal-header">
+      <div>
+        <div class="modal-title" id="sa-productDrilldownTitle">Customer Breakdown</div>
+        <div class="modal-subtitle" id="sa-productDrilldownSubtitle"></div>
+      </div>
+      <div class="table-search-wrap" style="margin-left:auto;">
+        <i class="fas fa-search table-search-icon"></i>
+        <input type="text" class="table-search-input" placeholder="SEARCH"
+          oninput="onTableSearch('saProductDrilldown', this.value)">
+      </div>
+      <button class="modal-close" onclick="closeSaProductDrilldown()"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="modal-body">
+      <div class="table-container" style="max-height:100%;">
+        <table class="dashboard-table" id="sa-productDrilldownTable">
+          <thead>
+            <tr>
+              <th class="text-center sticky-col sticky-col-1" style="min-width:40px;">No</th>
+              <th class="text-left sticky-col sticky-col-2" style="min-width:160px;" onclick="sortSaProductDrilldown('customer')">Customer <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-left" onclick="sortSaProductDrilldown('channel')">Channel <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-right" onclick="sortSaProductDrilldown('actual')">Net Rev <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-right" onclick="sortSaProductDrilldown('totalPct')">% Total <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-right" onclick="sortSaProductDrilldown('qty')">Qty <i class="fas fa-sort sort-icon"></i></th>
+            </tr>
+          </thead>
+          <tbody id="sa-productDrilldownBody"></tbody>
+          <tfoot id="sa-productDrilldownFoot"></tfoot>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================
+     CUSTOMER DRILLDOWN MODAL
+     ============================ -->
+<div id="sa-customerDrilldownModal" class="modal-backdrop hidden">
+  <div class="modal-card xl">
+    <div class="modal-header">
+      <div>
+        <div class="modal-title" id="sa-customerDrilldownTitle">Product Breakdown</div>
+        <div class="modal-subtitle" id="sa-customerDrilldownSubtitle"></div>
+      </div>
+      <div class="table-search-wrap" style="margin-left:auto;">
+        <i class="fas fa-search table-search-icon"></i>
+        <input type="text" class="table-search-input" placeholder="SEARCH"
+          oninput="onTableSearch('saCustomerDrilldown', this.value)">
+      </div>
+      <button class="modal-close" onclick="closeSaCustomerDrilldown()"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="modal-body">
+      <div class="table-container" style="max-height:100%;">
+        <table class="dashboard-table" id="sa-customerDrilldownTable">
+          <thead>
+            <tr>
+              <th class="text-center sticky-col sticky-col-1" style="min-width:40px;">No</th>
+              <th class="text-left sticky-col sticky-col-2" style="min-width:200px;" onclick="sortSaCustomerDrilldown('product')">Product <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-right" onclick="sortSaCustomerDrilldown('actual')">Net Rev <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-right" onclick="sortSaCustomerDrilldown('totalPct')">% Total <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-right" onclick="sortSaCustomerDrilldown('qty')">Qty <i class="fas fa-sort sort-icon"></i></th>
+            </tr>
+          </thead>
+          <tbody id="sa-customerDrilldownBody"></tbody>
+          <tfoot id="sa-customerDrilldownFoot"></tfoot>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================
+     KPI MONTHLY DRILLDOWN MODAL
+     ============================ -->
+<div id="ov-monthlyModal" class="modal-backdrop hidden">
+  <div class="modal-card xl">
+    <div class="modal-header">
+      <div>
+        <div class="modal-title" id="ov-monthlyTitle">Monthly KPI Breakdown</div>
+        <div class="modal-subtitle" id="ov-monthlySubtitle"></div>
+      </div>
+      <button class="modal-close" onclick="closeOvMonthlyModal()"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="modal-body" style="padding: 16px;">
+      <div class="canvas-wrapper" style="height: 320px;">
+        <canvas id="ov-monthlyChart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ============================
+     CH CUSTOMER DRILLDOWN MODAL
+     ============================ -->
+<div id="ch-customerDrilldownModal" class="modal-backdrop hidden">
+  <div class="modal-card xl">
+    <div class="modal-header">
+      <div>
+        <div class="modal-title" id="ch-customerDrilldownTitle">Customer Details by Channel</div>
+        <div class="modal-subtitle" id="ch-customerDrilldownSubtitle"></div>
+      </div>
+      <div class="table-search-wrap" style="margin-left:auto;">
+        <i class="fas fa-search table-search-icon"></i>
+        <input type="text" class="table-search-input" placeholder="SEARCH CUSTOMER"
+          oninput="onTableSearch('chCustomer', this.value)">
+      </div>
+      <button class="modal-close" onclick="closeChCustomerDrilldown()"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="modal-body">
+      <div class="table-container" style="max-height:100%;">
+        <table class="dashboard-table clickable" id="ch-customerDrilldownTable">
+          <thead>
+            <tr>
+              <th class="text-center sticky-col sticky-col-1" style="min-width:40px;">No</th>
+              <th class="text-left sticky-col sticky-col-2" style="min-width:180px;" onclick="sortChCustomer('customer')">Customer <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-right" onclick="sortChCustomer('actual')">Net Rev <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-right" onclick="sortChCustomer('totalPct')">% Total <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-right" onclick="sortChCustomer('qty')">Qty <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-right" onclick="sortChCustomer('growthPct')">YoY% <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-center" onclick="sortChCustomer('tier')">Tier <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-center" style="width:32px;"></th>
+            </tr>
+          </thead>
+          <tbody id="ch-customerDrilldownBody"></tbody>
+          <tfoot id="ch-customerDrilldownFoot"></tfoot>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================
+     CH PRODUCT DRILLDOWN MODAL
+     ============================ -->
+<div id="ch-productDrilldownModal" class="modal-backdrop hidden">
+  <div class="modal-card xl">
+    <div class="modal-header">
+      <div>
+        <div class="modal-title" id="ch-productDrilldownTitle">Product Details by Customer</div>
+        <div class="modal-subtitle" id="ch-productDrilldownSubtitle"></div>
+      </div>
+      <div class="table-search-wrap" style="margin-left:auto;">
+        <i class="fas fa-search table-search-icon"></i>
+        <input type="text" class="table-search-input" placeholder="SEARCH PRODUCT"
+          oninput="onTableSearch('chProduct', this.value)">
+      </div>
+      <button class="modal-close" onclick="closeChProductDrilldown()"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="modal-body">
+      <div class="table-container" style="max-height:100%;">
+        <table class="dashboard-table" id="ch-productDrilldownTable">
+          <thead>
+            <tr>
+              <th class="text-center sticky-col sticky-col-1" style="min-width:40px;">No</th>
+              <th class="text-left sticky-col sticky-col-2" style="min-width:220px;" onclick="sortChProduct('product')">Product <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-right" onclick="sortChProduct('actual')">Net Rev <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-right" onclick="sortChProduct('totalPct')">% Total <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-right" onclick="sortChProduct('qty')">Qty <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-right" onclick="sortChProduct('growthPct')">YoY% <i class="fas fa-sort sort-icon"></i></th>
+              <th class="text-center" onclick="sortChProduct('tier')">Tier <i class="fas fa-sort sort-icon"></i></th>
+            </tr>
+          </thead>
+          <tbody id="ch-productDrilldownBody"></tbody>
+          <tfoot id="ch-productDrilldownFoot"></tfoot>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+<!-- AUTH OVERLAY -->
+<div id="auth-overlay">
+  <div class="auth-card">
+    <div class="auth-brand">
+      <div class="auth-logo-wrap"><i class="fas fa-leaf auth-logo-icon"></i></div>
+      <p class="auth-label">ARKOPHARMA VIETNAM</p>
+      <h2 class="auth-title">KPI Dashboard</h2>
+      <p class="auth-subtitle">Enter your password to access the dashboard</p>
+    </div>
+    <div class="auth-input-wrap">
+      <i class="fas fa-lock auth-input-icon"></i>
+      <input id="auth-password-input" type="password" class="auth-input"
+        placeholder="Password..."
+        onkeydown="if(event.key==='Enter') confirmPassword()"
+        autocomplete="current-password">
+      <button class="auth-eye-btn" type="button" onclick="toggleAuthPassword()">
+        <i class="fas fa-eye" id="auth-eye-icon"></i>
+      </button>
+    </div>
+    <div id="auth-error" class="auth-error hidden">
+      <i class="fas fa-exclamation-circle"></i> Incorrect password. Please try again.
+    </div>
+    <button id="auth-confirm-btn" class="auth-confirm-btn" onclick="confirmPassword()">
+      <span id="auth-btn-text">Access Dashboard</span>
+      <i class="fas fa-arrow-right" id="auth-btn-icon"></i>
+      <span id="auth-spinner" class="auth-spinner hidden"></span>
+    </button>
+    <div class="auth-footer-bar"></div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toastEl" class="toast"></div>
+
+<?!= include('JavaScript') ?>
+</body>
+</html>

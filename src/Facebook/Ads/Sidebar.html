@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <style>
+    body {
+      font-family: 'Google Sans', Arial, sans-serif;
+      margin: 0;
+      padding: 16px;
+      font-size: 13px;
+    }
+    
+    .section {
+      margin-bottom: 20px;
+      padding: 12px;
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      background: #f8f9fa;
+    }
+    
+    .section-title {
+      font-weight: 600;
+      font-size: 14px;
+      margin-bottom: 12px;
+      color: #1a73e8;
+    }
+    
+    .platform-btn {
+      width: 100%;
+      padding: 10px;
+      margin: 5px 0;
+      border: 1px solid #dadce0;
+      border-radius: 4px;
+      background: white;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: all 0.2s;
+    }
+    
+    .platform-btn:hover {
+      background: #f1f3f4;
+      border-color: #1a73e8;
+    }
+    
+    .platform-btn.connected {
+      background: #e8f5e9;
+      border-color: #4caf50;
+    }
+    
+    .status-badge {
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 500;
+    }
+    
+    .status-connected {
+      background: #4caf50;
+      color: white;
+    }
+    
+    .status-disconnected {
+      background: #9e9e9e;
+      color: white;
+    }
+    
+    select, input {
+      width: 100%;
+      padding: 8px;
+      margin: 5px 0;
+      border: 1px solid #dadce0;
+      border-radius: 4px;
+      font-size: 13px;
+      box-sizing: border-box;
+    }
+    
+    /* ✅ NEW: Validation styles */
+    input.error {
+      border-color: #d32f2f;
+      background-color: #fff5f5;
+    }
+    
+    input.valid {
+      border-color: #4caf50;
+    }
+    
+    .helper-text {
+      font-size: 11px;
+      color: #5f6368;
+      margin-top: 4px;
+      font-style: italic;
+    }
+    
+    .helper-text.required {
+      color: #d32f2f;
+      font-weight: 500;
+    }
+    
+    .btn-primary {
+      width: 100%;
+      padding: 10px;
+      background: #1a73e8;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: 500;
+      font-size: 13px;
+      margin-top: 10px;
+    }
+    
+    .btn-primary:hover {
+      background: #1557b0;
+    }
+    
+    .btn-primary:disabled {
+      background: #dadce0;
+      cursor: not-allowed;
+      opacity: 0.6;
+    }
+    
+    .btn-secondary {
+      width: 100%;
+      padding: 8px;
+      background: white;
+      color: #1a73e8;
+      border: 1px solid #1a73e8;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: 500;
+      font-size: 12px;
+      margin-top: 5px;
+    }
+    
+    .btn-secondary:hover {
+      background: #f1f3f4;
+    }
+    
+    .btn-danger {
+      background: #dc3545;
+      color: white;
+    }
+    
+    .btn-danger:hover {
+      background: #c82333;
+    }
+    
+    .form-group {
+      margin: 10px 0;
+    }
+    
+    label {
+      display: block;
+      margin-bottom: 4px;
+      font-weight: 500;
+      color: #5f6368;
+    }
+    
+    .multi-select {
+      max-height: 200px;
+      overflow-y: auto;
+      border: 1px solid #dadce0;
+      border-radius: 4px;
+      padding: 8px;
+      background: white;
+    }
+    
+    .multi-select label {
+      display: flex;
+      align-items: center;
+      margin: 4px 0;
+      font-weight: normal;
+      font-size: 12px;
+    }
+    
+    .multi-select input[type="checkbox"] {
+      width: auto;
+      margin-right: 8px;
+    }
+    
+    .account-selector-container {
+      border: 1px solid #dadce0;
+      border-radius: 4px;
+      background: white;
+      margin: 5px 0;
+    }
+    
+    .account-search {
+      width: 100%;
+      padding: 8px;
+      border: none;
+      border-bottom: 1px solid #dadce0;
+      border-radius: 4px 4px 0 0;
+      box-sizing: border-box;
+      font-size: 13px;
+    }
+    
+    .account-search:focus {
+      outline: none;
+      border-bottom-color: #1a73e8;
+    }
+    
+    .account-list {
+      max-height: 200px;
+      overflow-y: auto;
+      padding: 8px;
+    }
+    
+    .account-item {
+      display: flex;
+      align-items: center;
+      padding: 6px 4px;
+      margin: 2px 0;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    
+    .account-item:hover {
+      background: #f1f3f4;
+    }
+    
+    .account-item input[type="checkbox"] {
+      width: auto;
+      margin-right: 8px;
+    }
+    
+    .account-item label {
+      margin: 0;
+      font-weight: normal;
+      font-size: 12px;
+      cursor: pointer;
+      flex: 1;
+    }
+    
+    .account-selection-summary {
+      padding: 8px;
+      background: #e8f4fd;
+      border-top: 1px solid #90caf9;
+      font-size: 11px;
+      color: #1565c0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    
+    .clear-selection-btn {
+      background: none;
+      border: none;
+      color: #d32f2f;
+      cursor: pointer;
+      font-size: 11px;
+      text-decoration: underline;
+      padding: 0;
+    }
+    
+    .metric-group {
+      margin-bottom: 8px;
+    }
+    
+    .metric-group-header {
+      font-weight: 600;
+      color: #1a73e8;
+      font-size: 12px;
+      margin: 8px 0 4px 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    
+    .select-all-btn {
+      background: none;
+      border: none;
+      color: #1a73e8;
+      cursor: pointer;
+      font-size: 11px;
+      text-decoration: underline;
+      padding: 0;
+    }
+    
+    .info-box {
+      background: #e3f2fd;
+      border: 1px solid #90caf9;
+      border-radius: 4px;
+      padding: 10px;
+      margin: 10px 0;
+      font-size: 12px;
+      color: #1565c0;
+    }
+    
+    .info-box strong {
+      display: block;
+      margin-bottom: 4px;
+    }
+    
+    .alert {
+      padding: 10px;
+      margin: 10px 0;
+      border-radius: 4px;
+      font-size: 12px;
+    }
+    
+    .alert-success {
+      background: #d4edda;
+      color: #155724;
+      border: 1px solid #c3e6cb;
+    }
+    
+    .alert-error {
+      background: #f8d7da;
+      color: #721c24;
+      border: 1px solid #f5c6cb;
+    }
+    
+    .alert-info {
+      background: #d1ecf1;
+      color: #0c5460;
+      border: 1px solid #bee5eb;
+    }
+    
+    .alert-warning {
+      background: #fff3cd;
+      color: #856404;
+      border: 1px solid #ffeaa7;
+      border-left: 4px solid #ff9800;
+    }
+    
+    .alert-warning strong {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 13px;
+    }
+    
+    .alert-warning ul {
+      margin: 8px 0 0 0;
+      padding-left: 20px;
+      font-size: 11px;
+    }
+    
+    .alert-warning li {
+      margin: 4px 0;
+    }
+    
+    .loading {
+      text-align: center;
+      padding: 20px;
+      color: #5f6368;
+    }
+    
+    .spinner {
+      border: 3px solid #f3f3f3;
+      border-top: 3px solid #1a73e8;
+      border-radius: 50%;
+      width: 30px;
+      height: 30px;
+      animation: spin 1s linear infinite;
+      margin: 10px auto;
+    }
+    
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    
+    .hidden {
+      display: none;
+    }
+    
+    .update-mode-selector {
+      display: flex;
+      gap: 10px;
+      margin: 10px 0;
+    }
+    
+    .update-mode-btn {
+      flex: 1;
+      padding: 8px;
+      border: 2px solid #dadce0;
+      border-radius: 4px;
+      background: white;
+      cursor: pointer;
+      text-align: center;
+      font-size: 12px;
+      transition: all 0.2s;
+    }
+    
+    .update-mode-btn.active {
+      border-color: #1a73e8;
+      background: #e8f4fd;
+      color: #1a73e8;
+      font-weight: 600;
+    }
+    
+    .update-mode-btn:hover {
+      background: #f1f3f4;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="section">
+      <div class="section-title">🔌 Connected Platforms</div>
+      
+      <button class="platform-btn" id="facebookBtn" onclick="selectPlatform('facebook')">
+        <span>📘 Facebook Ads</span>
+        <span class="status-badge status-disconnected" id="facebookStatus">Not Connected</span>
+      </button>
+    </div>
+    
+    <div class="section hidden" id="facebookConfig">
+      <div class="section-title">📘 Facebook Ads Configuration</div>
+      
+      <div class="form-group" id="fbTokenInput">
+        <label>Access Token</label>
+        <input type="password" id="fbAccessToken" placeholder="Enter Facebook Access Token">
+        <button class="btn-primary" onclick="connectFacebook()">Connect & Save Token</button>
+      </div>
+      
+      <div class="form-group hidden" id="fbConnectedInfo">
+        <div class="info-box">
+          <strong>✅ Connected to Facebook Ads</strong>
+          <span id="fbUserInfo">Loading account info...</span>
+        </div>
+        <button class="btn-secondary btn-danger" onclick="disconnectFacebook()">Disconnect & Clear Token</button>
+      </div>
+      
+      <div class="form-group hidden" id="fbAccountSelector">
+        <label>Select Ad Accounts</label>
+        
+        <div class="account-selector-container">
+          <input type="text" id="accountSearch" class="account-search" onkeyup="filterAccounts()" placeholder="Search accounts...">
+          <div class="account-list" id="fbAccountList">
+            </div>
+          <div class="account-selection-summary">
+            <span id="accountSelectionCount">0 selected</span>
+            <button class="clear-selection-btn" onclick="clearAccountSelection()">Clear all</button>
+          </div>
+        </div>
+        
+        <div class="info-box" style="margin-top: 8px; font-size: 11px;">
+          💡 <strong>Note:</strong> All data from different ad accounts will be saved to the same sheet. The 'account_name' column will help you identify each account.
+        </div>
+      </div>
+      <div class="form-group hidden" id="fbOptions">
+        <label>Report Level</label>
+        <select id="fbLevel">
+          <option value="account">Account</option>
+          <option value="campaign">Campaign</option>
+          <option value="adset">Ad Set</option>
+          <option value="ad">Ad</option>
+        </select>
+        
+        <label>Date Range</label>
+        <select id="fbDateRange" onchange="toggleCustomDate('fb')">
+          <option value="yesterday">Yesterday</option>
+          <option value="last7days">Last 7 Days (incl. today)</option>
+          <option value="last30days">Last 30 Days (incl. today)</option>
+          <option value="thisMonth">This Month (incl. today)</option>
+          <option value="lastMonth">Last Month</option>
+          <option value="today">Today (preliminary)</option>
+          <option value="custom">Custom Range</option>
+        </select>
+        
+        <div class="hidden" id="fbCustomDate">
+          <label>Start Date</label>
+          <input type="date" id="fbStartDate">
+          <label>End Date</label>
+          <input type="date" id="fbEndDate">
+        </div>
+        
+        <label>Update Mode</label>
+        <div class="update-mode-selector">
+          <div class="update-mode-btn active" id="incrementalBtn" onclick="selectUpdateMode('incremental')">
+            <div>🔄 Incremental</div>
+            <small style="font-size: 10px;">Update only new/changed data</small>
+          </div>
+          <div class="update-mode-btn" id="fullBtn" onclick="selectUpdateMode('full')">
+            <div>🔥 Full Import</div>
+            <small style="font-size: 10px;">Replace all data</small>
+          </div>
+        </div>
+        
+        <label>Metrics</label>
+        <div class="multi-select" id="fbMetrics">
+          <div class="metric-group">
+            <div class="metric-group-header">
+              <span>📊 Basic Metrics</span>
+              <button class="select-all-btn" onclick="toggleGroupSelection('basic', true)">Select All</button>
+            </div>
+            <label><input type="checkbox" value="spend" class="metric-basic" checked> Spend</label>
+            <label><input type="checkbox" value="clicks" class="metric-basic" checked> Clicks</label>
+            <label><input type="checkbox" value="cpc" class="metric-basic"> CPC (Cost Per Click)</label>
+            <label><input type="checkbox" value="ctr" class="metric-basic"> CTR (Click-Through Rate)</label>
+            <label><input type="checkbox" value="inline_link_clicks" class="metric-basic"> Inline Link Clicks</label>
+            <label><input type="checkbox" value="cost_per_inline_link_click" class="metric-basic"> Cost Per Inline Link Click</label>
+            <label><input type="checkbox" value="inline_link_click_ctr" class="metric-basic"> Inline Link Click CTR</label>
+            <label><input type="checkbox" value="objective" class="metric-basic"> Objective</label>
+            <label><input type="checkbox" value="optimization_goal" class="metric-basic"> Optimization Goal</label>
+            <label><input type="checkbox" value="cpm" class="metric-basic"> CPM (Cost Per 1000 Impressions)</label>
+            <label><input type="checkbox" value="frequency" class="metric-basic"> Frequency</label>
+            <label><input type="checkbox" value="impressions" class="metric-basic" checked> Impressions</label>
+            <label><input type="checkbox" value="reach" class="metric-basic"> Reach</label>
+            <label><input type="checkbox" value="unique_clicks" class="metric-basic"> Unique Clicks</label>
+            <label><input type="checkbox" value="cost_per_unique_click" class="metric-basic"> Cost Per Unique Click</label>
+            <label><input type="checkbox" value="unique_inline_link_clicks" class="metric-basic"> Unique Inline Link Clicks</label>
+            <label><input type="checkbox" value="cost_per_unique_inline_link_click" class="metric-basic"> Cost Per Unique Inline Link Click</label>
+          </div>
+          
+          <div class="metric-group">
+            <div class="metric-group-header">
+              <span>🎯 Action Metrics</span>
+              <button class="select-all-btn" onclick="toggleGroupSelection('action', true)">Select All</button>
+            </div>
+            <label><input type="checkbox" value="landing_page_view" class="metric-action"> Landing Page Views</label>
+            <label><input type="checkbox" value="cost_per_landing_page_view" class="metric-action"> Cost Per Landing Page View</label>
+            <label><input type="checkbox" value="messaging_conversation_started" class="metric-action"> Messaging Conversations Started</label>
+            <label><input type="checkbox" value="cost_per_messaging_conversation_started" class="metric-action"> Cost Per Messaging Conversation</label>
+            <label><input type="checkbox" value="purchase" class="metric-action"> Purchases</label>
+            <label><input type="checkbox" value="cost_per_purchase" class="metric-action"> Cost Per Purchase</label>
+            <label><input type="checkbox" value="purchase_conversion_value" class="metric-action"> Purchase Conversion Value</label>
+            <label><input type="checkbox" value="lead" class="metric-action"> Leads</label>
+            <label><input type="checkbox" value="cost_per_lead" class="metric-action"> Cost Per Lead</label>
+            <label><input type="checkbox" value="lead_conversion_value" class="metric-action"> Lead Conversion Value</label>
+            <label><input type="checkbox" value="add_to_cart" class="metric-action"> Add to Cart</label>
+            <label><input type="checkbox" value="cost_per_add_to_cart" class="metric-action"> Cost Per Add to Cart</label>
+            <label><input type="checkbox" value="add_to_cart_conversion_value" class="metric-action"> Add to Cart Conversion Value</label>
+            <label><input type="checkbox" value="initiate_checkout" class="metric-action"> Initiate Checkout</label>
+            <label><input type="checkbox" value="cost_per_initiate_checkout" class="metric-action"> Cost Per Initiate Checkout</label>
+            <label><input type="checkbox" value="initiate_checkout_conversion_value" class="metric-action"> Initiate Checkout Conversion Value</label>
+            <label><input type="checkbox" value="complete_registration" class="metric-action"> Completed Registrations</label>
+            <label><input type="checkbox" value="cost_per_complete_registration" class="metric-action"> Cost Per Completed Registration</label>
+            <label><input type="checkbox" value="complete_registration_conversion_value" class="metric-action"> Completed Registration Conversion Value</label>
+          </div>
+        </div>
+        
+        <label>Breakdowns (optional)</label>
+        <div class="multi-select" id="fbBreakdowns">
+          <div class="metric-group">
+            <div class="metric-group-header">
+              <span>👥 Demographic (age, gender can be combined)</span>
+              <button class="select-all-btn" onclick="toggleGroupSelection('demographic', true)">Select All</button>
+            </div>
+            <label><input type="checkbox" value="age" class="breakdown-demographic" onchange="checkBreakdownCombination()"> Age</label>
+            <label><input type="checkbox" value="gender" class="breakdown-demographic" onchange="checkBreakdownCombination()"> Gender</label>
+          </div>
+          
+          <div class="metric-group">
+            <div class="metric-group-header">
+              <span>🌍 Location</span>
+              <button class="select-all-btn" onclick="toggleGroupSelection('location', true)">Select All</button>
+            </div>
+            <label><input type="checkbox" value="country" class="breakdown-location" onchange="checkBreakdownCombination()"> Country</label>
+            <label><input type="checkbox" value="region" class="breakdown-location" onchange="checkBreakdownCombination()"> Region</label>
+          </div>
+          
+          <div class="metric-group">
+            <div class="metric-group-header">
+              <span>📱 Device & Platform</span>
+              <button class="select-all-btn" onclick="toggleGroupSelection('device', true)">Select All</button>
+            </div>
+            <label><input type="checkbox" value="impression_device" class="breakdown-device" onchange="checkBreakdownCombination()"> Device</label>
+            <label><input type="checkbox" value="publisher_platform" class="breakdown-device" onchange="checkBreakdownCombination()"> Publisher Platform</label>
+            <label><input type="checkbox" value="platform_position" class="breakdown-device" onchange="checkBreakdownCombination()"> Platform Position</label>
+          </div>
+          
+          <div class="metric-group">
+            <div class="metric-group-header">
+              <span>🕒 Time Breakdowns (can be combined with each other)</span>
+              <button class="select-all-btn" onclick="toggleGroupSelection('time', true)">Select All</button>
+            </div>
+            <label><input type="checkbox" value="hourly_stats_aggregated_by_advertiser_time_zone" class="breakdown-time" onchange="checkBreakdownCombination()"> Hourly by Advertiser Time Zone</label>
+            <label><input type="checkbox" value="hourly_stats_aggregated_by_audience_time_zone" class="breakdown-time" onchange="checkBreakdownCombination()"> Hourly by Audience Time Zone</label>
+          </div>
+        </div>
+        <div class="alert alert-warning hidden" id="breakdownWarning">
+          <strong>⚠️ Potential Unsupported Combination</strong>
+          <p>Some breakdown combinations (e.g., mixing Demographic with Location or Device) may not be supported by Facebook API and could result in no data. Please select from one group at a time or test small combinations.</p>
+        </div>
+        
+        <!-- ✅ UPDATED: Sheet Name với validation -->
+        <label>Sheet Name <span style="color: #d32f2f;">*</span></label>
+        <input 
+          type="text" 
+          id="fbSheetName" 
+          placeholder="e.g., Facebook_Ads_Data, Meta_Campaign_2024" 
+          oninput="validateSheetName()"
+        >
+        <div class="helper-text required">
+          ⚠️ Required: Please enter a sheet name before importing
+        </div>
+        
+        <!-- ✅ UPDATED: Button với disabled state -->
+        <button 
+          class="btn-primary" 
+          id="importBtn" 
+          onclick="importFacebookData()" 
+          disabled
+        >
+          Import Data
+        </button>
+      </div>
+    </div>
+    
+    
+    <div id="messages"></div>
+    
+    <div class="loading hidden" id="loading">
+      <div class="spinner"></div>
+      <p>Loading...</p>
+    </div>
+    
+    <div id="progressMessage" class="alert alert-info hidden"></div>
+  </div>
+  
+  <script>
+    let currentPlatform = null;
+    let updateMode = 'incremental';
+    
+    const ACTION_METRICS = [
+      'landing_page_view', 'cost_per_landing_page_view',
+      'messaging_conversation_started', 'cost_per_messaging_conversation_started',
+      'purchase', 'cost_per_purchase', 'purchase_conversion_value',
+      'lead', 'cost_per_lead', 'lead_conversion_value',
+      'add_to_cart', 'cost_per_add_to_cart', 'add_to_cart_conversion_value',
+      'initiate_checkout', 'cost_per_initiate_checkout', 'initiate_checkout_conversion_value',
+      'complete_registration', 'cost_per_complete_registration', 'complete_registration_conversion_value'
+    ];
+    
+    window.onload = function() {
+      checkSavedCredentials();
+      selectPlatform('facebook');
+    };
+    
+    function checkSavedCredentials() {
+      google.script.run
+        .withSuccessHandler(handleSavedCredentials)
+        .getCredentials('facebook');
+    }
+    
+    function handleSavedCredentials(credentials) {
+      if (credentials && credentials.accessToken) {
+        document.getElementById('fbTokenInput').classList.add('hidden');
+        document.getElementById('fbConnectedInfo').classList.remove('hidden');
+        document.getElementById('facebookStatus').textContent = 'Connected';
+        document.getElementById('facebookStatus').className = 'status-badge status-connected';
+        document.getElementById('facebookBtn').className = 'platform-btn connected';
+        
+        loadFacebookAccountInfo(credentials.accessToken);
+      } else {
+        document.getElementById('fbTokenInput').classList.remove('hidden');
+        document.getElementById('fbConnectedInfo').classList.add('hidden');
+      }
+    }
+    
+    function loadFacebookAccountInfo(accessToken) {
+      google.script.run
+        .withSuccessHandler(function(result) {
+          if (result.success) {
+            document.getElementById('fbUserInfo').textContent = 
+              `Account: ${result.data.name || 'Unknown'} (ID: ${result.data.id || 'N/A'})`;
+          }
+        })
+        .testFacebookConnection(accessToken);
+      
+      loadFacebookAccounts(accessToken);
+    }
+    
+    function selectPlatform(platform) {
+      currentPlatform = platform;
+      document.querySelectorAll('[id$="Config"]').forEach(el => el.classList.add('hidden'));
+      document.getElementById(platform + 'Config').classList.remove('hidden');
+    }
+    
+    function selectUpdateMode(mode) {
+      updateMode = mode;
+      document.getElementById('incrementalBtn').classList.toggle('active', mode === 'incremental');
+      document.getElementById('fullBtn').classList.toggle('active', mode === 'full');
+    }
+    
+    function toggleGroupSelection(group, selectAll) {
+      const checkboxes = document.querySelectorAll(`.metric-${group}, .breakdown-${group}`); // Updated to handle both metrics and breakdowns
+      checkboxes.forEach(cb => cb.checked = selectAll);
+      checkBreakdownCombination();
+    }
+    
+    function toggleCustomDate(platform) {
+      const dateRange = document.getElementById(platform + 'DateRange').value;
+      const customDateDiv = document.getElementById(platform + 'CustomDate');
+      
+      if (dateRange === 'custom') {
+        customDateDiv.classList.remove('hidden');
+      } else {
+        customDateDiv.classList.add('hidden');
+      }
+    }
+    
+    /**
+     * ✅ NEW: Validate sheet name và enable/disable import button
+     */
+    function validateSheetName() {
+      const sheetNameInput = document.getElementById('fbSheetName');
+      const importBtn = document.getElementById('importBtn');
+      const sheetName = sheetNameInput.value.trim();
+      
+      if (sheetName.length > 0) {
+        importBtn.disabled = false;
+        sheetNameInput.classList.remove('error');
+        sheetNameInput.classList.add('valid');
+      } else {
+        importBtn.disabled = true;
+        sheetNameInput.classList.remove('valid');
+        sheetNameInput.classList.add('error');
+      }
+    }
+    
+    function connectFacebook() {
+      const accessToken = document.getElementById('fbAccessToken').value;
+      
+      if (!accessToken) {
+        showMessage('Please enter access token', 'error');
+        return;
+      }
+      
+      showLoading(true);
+      
+      google.script.run
+        .withSuccessHandler(handleFacebookConnection)
+        .withFailureHandler(handleError)
+        .testFacebookConnection(accessToken);
+    }
+    
+    function handleFacebookConnection(result) {
+      showLoading(false);
+      
+      if (result.success) {
+        showMessage('Facebook connected successfully! Token saved.', 'success');
+        
+        const accessToken = document.getElementById('fbAccessToken').value;
+        google.script.run
+          .withSuccessHandler(function() {
+            document.getElementById('fbTokenInput').classList.add('hidden');
+            document.getElementById('fbConnectedInfo').classList.remove('hidden');
+            document.getElementById('facebookStatus').textContent = 'Connected';
+            document.getElementById('facebookStatus').className = 'status-badge status-connected';
+            document.getElementById('facebookBtn').className = 'platform-btn connected';
+            
+            loadFacebookAccountInfo(accessToken);
+          })
+          .saveCredentials('facebook', { accessToken: accessToken });
+      } else {
+        showMessage('Connection failed: ' + result.error, 'error');
+      }
+    }
+    
+    function disconnectFacebook() {
+      if (confirm('Are you sure you want to disconnect and clear the saved token?')) {
+        google.script.run
+          .withSuccessHandler(function() {
+            document.getElementById('fbTokenInput').classList.remove('hidden');
+            document.getElementById('fbConnectedInfo').classList.add('hidden');
+            document.getElementById('fbAccountSelector').classList.add('hidden');
+            document.getElementById('fbOptions').classList.add('hidden');
+            document.getElementById('facebookStatus').textContent = 'Not Connected';
+            document.getElementById('facebookStatus').className = 'status-badge status-disconnected';
+            document.getElementById('facebookBtn').className = 'platform-btn';
+            document.getElementById('fbAccessToken').value = '';
+            showMessage('Disconnected successfully', 'success');
+          })
+          .deleteCredentials('facebook');
+      }
+    }
+    
+    function loadFacebookAccounts(accessToken) {
+      google.script.run
+        .withSuccessHandler(populateFacebookAccounts)
+        .getFacebookAdAccounts(accessToken);
+    }
+    
+    function populateFacebookAccounts(result) {
+      if (result.success) {
+        const list = document.getElementById('fbAccountList');
+        list.innerHTML = '';
+        
+        if (result.accounts && result.accounts.length > 0) {
+          result.accounts.forEach(account => {
+            const item = document.createElement('div');
+            item.className = 'account-item';
+            
+            item.innerHTML = `
+              <input type="checkbox" id="acc-${account.id}" value="${account.id}" data-name="${account.name}" onchange="updateAccountSelectionCount()">
+              <label for="acc-${account.id}">${account.name} (${account.id})</label>
+            `;
+            list.appendChild(item);
+          });
+        } else {
+          list.innerHTML = '<div style="padding: 8px; color: #5f6368; font-size: 12px;">No ad accounts found.</div>';
+        }
+        
+        document.getElementById('fbAccountSelector').classList.remove('hidden');
+        document.getElementById('fbOptions').classList.remove('hidden');
+        updateAccountSelectionCount();
+      } else {
+        showMessage('Could not load ad accounts: ' + result.error, 'error');
+      }
+    }
+
+    function filterAccounts() {
+      const filter = document.getElementById('accountSearch').value.toLowerCase();
+      const items = document.querySelectorAll('#fbAccountList .account-item');
+      items.forEach(item => {
+        const label = item.querySelector('label').textContent.toLowerCase();
+        item.style.display = label.includes(filter) ? 'flex' : 'none';
+      });
+    }
+
+    function updateAccountSelectionCount() {
+      const count = document.querySelectorAll('#fbAccountList input:checked').length;
+      document.getElementById('accountSelectionCount').textContent = `${count} selected`;
+    }
+
+    function clearAccountSelection() {
+      document.querySelectorAll('#fbAccountList input:checked').forEach(cb => cb.checked = false);
+      updateAccountSelectionCount();
+    }
+    
+    function checkBreakdownCombination() {
+      const groups = ['demographic', 'location', 'device', 'time'];
+      let selectedGroups = 0;
+      
+      groups.forEach(group => {
+        const checked = document.querySelectorAll(`.breakdown-${group}:checked`).length > 0;
+        if (checked) selectedGroups++;
+      });
+      
+      const warningDiv = document.getElementById('breakdownWarning');
+      warningDiv.classList.toggle('hidden', selectedGroups <= 1);
+    }
+    
+    /**
+     * ✅ UPDATED: Import với validation sheet name
+     */
+    function importFacebookData() {
+      // Double-check validation
+      const sheetName = document.getElementById('fbSheetName').value.trim();
+      
+      if (!sheetName) {
+        showMessage('⚠️ Please enter a sheet name', 'error');
+        document.getElementById('fbSheetName').focus();
+        return;
+      }
+      
+      google.script.run
+        .withSuccessHandler(function(credentials) {
+          if (!credentials || !credentials.accessToken) {
+            showMessage('Please connect to Facebook first', 'error');
+            return;
+          }
+          
+          const accessToken = credentials.accessToken;
+          
+          const selectedAccounts = Array.from(document.querySelectorAll('#fbAccountList input:checked'));
+          const adAccountIds = selectedAccounts.map(cb => cb.value);
+          const accountNames = selectedAccounts.map(cb => cb.dataset.name);
+          
+          const level = document.getElementById('fbLevel').value;
+          const dateRange = document.getElementById('fbDateRange').value;
+          
+          const selectedMetrics = Array.from(document.querySelectorAll('#fbMetrics input:checked'))
+            .map(cb => cb.value);
+          
+          const breakdowns = Array.from(document.querySelectorAll('#fbBreakdowns input:checked'))
+            .map(cb => cb.value);
+          
+          if (adAccountIds.length === 0) {
+            showMessage('Please select at least one ad account', 'error');
+            return;
+          }
+          
+          if (selectedMetrics.length === 0) {
+            showMessage('Please select at least one metric', 'error');
+            return;
+          }
+          
+          showLoading(true);
+          
+          if (dateRange === 'custom') {
+            const dateStart = document.getElementById('fbStartDate').value;
+            const dateEnd = document.getElementById('fbEndDate').value;
+            
+            if (!dateStart || !dateEnd) {
+              showLoading(false);
+              showMessage('Please select both start and end dates', 'error');
+              return;
+            }
+            
+            importFacebookDataWithDates(accessToken, adAccountIds, accountNames, level, dateStart, dateEnd, selectedMetrics, breakdowns, sheetName);
+          } else {
+            google.script.run
+              .withSuccessHandler(function(ranges) {
+                const range = ranges[dateRange];
+                importFacebookDataWithDates(accessToken, adAccountIds, accountNames, level, range.start, range.end, selectedMetrics, breakdowns, sheetName);
+              })
+              .getDateRangePresets();
+          }
+        })
+        .getCredentials('facebook');
+    }
+    
+    function importFacebookDataWithDates(accessToken, adAccountIds, accountNames, level, dateStart, dateEnd, selectedMetrics, breakdowns, sheetName) {
+      showProgress('Starting import... Large date ranges will be split into chunks.');
+      const hasActionMetrics = selectedMetrics.some(metric => ACTION_METRICS.includes(metric));
+      
+      const baseFields = ['date_start', 'date_stop', 'account_name', 'campaign_name', 'adset_name', 'ad_name'];
+      const apiFields = selectedMetrics.filter(metric => !ACTION_METRICS.includes(metric));
+      const fields = [...new Set([...baseFields, ...apiFields])];
+      
+      const config = {
+        platform: 'facebook',
+        accessToken: accessToken,
+        adAccountIds: adAccountIds,
+        accountNames: accountNames,
+        level: level,
+        dateStart: dateStart,
+        dateEnd: dateEnd,
+        fields: fields,
+        selectedMetrics: selectedMetrics,
+        breakdowns: breakdowns,
+        sheetName: sheetName,
+        timeIncrement: 1,
+        hasActionMetrics: hasActionMetrics,
+        updateMode: updateMode
+      };
+      
+      if (hasActionMetrics) {
+        config.actionBreakdowns = ['action_type'];
+      }
+      
+      google.script.run
+        .withSuccessHandler(function(result) {
+          showProgress('');
+          handleImportSuccess(result);
+        })
+        .withFailureHandler(handleError)
+        .importMarketingDataMultipleAccounts(config);
+    }
+    
+    function handleImportSuccess(result) {
+      showLoading(false);
+      
+      if (result.success) {
+        let message = '✅ ' + result.message;
+        
+        if (result.warnings && result.warnings.length > 0) {
+          message += ` | Warnings: ${result.warnings.join(', ')}`;
+        }
+        
+        if (result.headersMismatch) {
+          showWarningBox(
+            '⚠️ Metrics Changed - Auto-switched to Full Import',
+            [
+              'The selected metrics are different from the existing sheet',
+              'System automatically performed a Full Import to ensure data consistency',
+              'All previous data has been replaced with the new dataset',
+              'Future imports with the same metrics will use Incremental mode'
+            ]
+          );
+        }
+        
+        showMessage(message, 'success');
+      } else {
+        showMessage('❌ Import failed: ' + result.error, 'error');
+      }
+    }
+    
+    function showWarningBox(title, points) {
+      const messagesDiv = document.getElementById('messages');
+      const warningBox = document.createElement('div');
+      warningBox.className = 'alert alert-warning';
+      
+      let html = `<strong>${title}</strong><ul>`;
+      points.forEach(point => {
+        html += `<li>${point}</li>`;
+      });
+      html += '</ul>';
+      
+      warningBox.innerHTML = html;
+      messagesDiv.insertBefore(warningBox, messagesDiv.firstChild);
+      
+      setTimeout(() => warningBox.remove(), 15000);
+    }
+    
+    function showLoading(show) {
+      document.getElementById('loading').classList.toggle('hidden', !show);
+    }
+    
+    function showMessage(message, type) {
+      const messagesDiv = document.getElementById('messages');
+      const alert = document.createElement('div');
+      alert.className = `alert alert-${type}`;
+      alert.textContent = message;
+      
+      const oldMessages = messagesDiv.querySelectorAll('.alert:not(.alert-warning)');
+      oldMessages.forEach(msg => msg.remove());
+      
+      messagesDiv.appendChild(alert);
+      
+      if (type === 'error') {
+        setTimeout(() => alert.remove(), 8000);
+      }
+    }
+    
+    function showProgress(message) {
+      const progDiv = document.getElementById('progressMessage');
+      progDiv.textContent = message;
+      progDiv.classList.toggle('hidden', !message);
+    }
+    
+    function handleError(error) {
+      showLoading(false);
+      showProgress('');
+      showMessage('Error: ' + error.message, 'error');
+    }
+  </script>
+</body>
+</html>

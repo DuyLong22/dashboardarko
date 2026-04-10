@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TikTok Insights Dashboard</title>
+
+  <!-- Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+    rel="stylesheet">
+
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
+
+  <!-- Flatpickr for Date Range Picker -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+
+  <!-- Google Charts for Map -->
+  <script src="https://www.gstatic.com/charts/loader.js"></script>
+
+  <!-- Custom CSS -->
+  <?!= include('CSS') ?>
+
+  <!-- Pass Server Data to Client -->
+  <script id="serverBenchmarksData" type="application/json"><?!= benchmarks ?></script>
+  <script>
+    window.serverBenchmarks = (function () {
+      try {
+        return JSON.parse(document.getElementById('serverBenchmarksData').textContent || '[]');
+      } catch (e) {
+        console.error('Benchmark data parse error:', e);
+        return [];
+      }
+    })();
+  </script>
+</head>
+
+<body>
+  <!-- Loading Overlay -->
+  <div id="loadingOverlay" class="loading-overlay">
+    <div class="spinner"></div>
+    <p>Loading data...</p>
+  </div>
+
+  <!-- Top App Bar (Full Width) -->
+  <header class="app-header">
+    <div class="header-left">
+      <div class="logo-area">
+        <h1><i class="fab fa-tiktok"></i> TikTok Insights</h1>
+      </div>
+    </div>
+
+    <nav class="main-nav">
+      <a href="#" class="nav-link active" onclick="switchView('overview'); return false;">Overview</a>
+      <a href="#" class="nav-link" onclick="switchView('content'); return false;">Content</a>
+      <a href="#" class="nav-link" onclick="switchView('benchmarks'); return false;">Benchmarks Market</a>
+    </nav>
+
+    <div class="header-right">
+      <!-- Profile hidden as requested -->
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <div class="container">
+
+    <!-- Page Header (Title & Filters) -->
+    <div class="page-header">
+      <div class="page-title-section">
+        <h2>Performance Overview <span class="latency-badge">Data lag: 2-3 days</span></h2>
+        <p>Analyze your growth and engagement trends. (Note: TikTok data is finalized after 48-72h).</p>
+      </div>
+
+      <!-- Filters (Moved from Top Bar) -->
+      <div class="header-filters">
+        <div class="filter-group date-range-group">
+          <div class="date-range-trigger-wrapper">
+            <i class="far fa-calendar date-range-icon"></i>
+            <input type="text" id="dateRangeInput" class="date-range-trigger" placeholder="Select date range"
+              readonly />
+            <i class="fas fa-chevron-down date-range-arrow"></i>
+          </div>
+          <!-- Hidden inputs for actual date values -->
+          <input type="hidden" id="startDate" />
+          <input type="hidden" id="endDate" />
+        </div>
+
+        <!-- Caption Filter (New) -->
+        <div class="filter-group caption-filter-group hidden">
+          <div class="custom-select-wrapper" id="captionSelectWrapper">
+            <div class="custom-select-trigger">
+              <i class="fas fa-quote-left select-icon"></i>
+              <span id="selectedCaptionLabel">All Captions</span>
+              <i class="fas fa-chevron-down select-arrow"></i>
+            </div>
+            <div class="custom-select-dropdown">
+              <div class="select-search-wrapper">
+                <i class="fas fa-search search-icon"></i>
+                <input type="text" id="captionSearchInput" placeholder="Search captions..." />
+              </div>
+              <div class="select-options-list" id="captionOptionsList">
+                <!-- Dynamically populated -->
+                <div class="select-option active" data-value="All">All Captions</div>
+              </div>
+            </div>
+          </div>
+          <input type="hidden" id="selectedCaption" value="All" />
+        </div>
+
+        <div class="filter-actions">
+          <button id="resetFiltersBtn" class="btn-reset" title="Reset filters">
+            <i class="fas fa-undo"></i>
+          </button>
+          <button id="applyFiltersBtn" class="btn-apply">
+            <i class="fas fa-check"></i> Apply
+          </button>
+          <button id="refreshBtn" class="btn-refresh-header">
+            <i class="fas fa-sync"></i> Refresh
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW: OVERVIEW -->
+    <div id="view-overview" class="view-section active">
+      <!-- KPI Cards Row -->
+      <div class="kpi-grid">
+        <!-- 1. Total Followers -->
+        <div class="kpi-card followers">
+          <div class="kpi-icon-wrapper">
+            <i class="fas fa-users"></i>
+          </div>
+          <div class="kpi-content">
+            <h3>Total Followers</h3>
+            <p id="kpiFollowers" class="kpi-value">--</p>
+          </div>
+        </div>
+
+        <!-- 2. Profile Views -->
+        <div class="kpi-card profile-views">
+          <div class="kpi-icon-wrapper">
+            <i class="fas fa-user-circle"></i>
+          </div>
+          <div class="kpi-content">
+            <h3>Profile Views</h3>
+            <p id="kpiProfileViews" class="kpi-value">--</p>
+          </div>
+        </div>
+
+        <!-- 3. Followers Activity Count -->
+        <div class="kpi-card activity">
+          <div class="kpi-icon-wrapper">
+            <i class="fas fa-chart-bar"></i>
+          </div>
+          <div class="kpi-content">
+            <h3>Followers Activity</h3>
+            <p id="kpiAudienceActivity" class="kpi-value">--</p>
+          </div>
+        </div>
+
+        <!-- 4. Video Views Count -->
+        <div class="kpi-card views">
+          <div class="kpi-icon-wrapper">
+            <i class="fas fa-eye"></i>
+          </div>
+          <div class="kpi-content">
+            <h3>Total Video Views</h3>
+            <p id="kpiVideoViews" class="kpi-value">--</p>
+          </div>
+        </div>
+
+
+        <!-- 6. Full Video Watch Rate -->
+        <div class="kpi-card watch-rate">
+          <div class="kpi-icon-wrapper">
+            <i class="fas fa-play-circle"></i>
+          </div>
+          <div class="kpi-content">
+            <h3>Watch Rate (%)</h3>
+            <p id="kpiWatchRate" class="kpi-value">--</p>
+          </div>
+        </div>
+
+        <!-- 7. Likes -->
+        <div class="kpi-card engagement">
+          <div class="kpi-icon-wrapper">
+            <i class="fas fa-heart"></i>
+          </div>
+          <div class="kpi-content">
+            <h3>Total Likes</h3>
+            <p id="kpiLikes" class="kpi-value">--</p>
+          </div>
+        </div>
+
+        <!-- 8. Shares -->
+        <div class="kpi-card shares">
+          <div class="kpi-icon-wrapper">
+            <i class="fas fa-share"></i>
+          </div>
+          <div class="kpi-content">
+            <h3>Total Shares</h3>
+            <p id="kpiShares" class="kpi-value">--</p>
+          </div>
+        </div>
+
+        <!-- 9. Comments -->
+        <div class="kpi-card comments">
+          <div class="kpi-icon-wrapper">
+            <i class="fas fa-comments"></i>
+          </div>
+          <div class="kpi-content">
+            <h3>Total Comments</h3>
+            <p id="kpiComments" class="kpi-value">--</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Analytical Charts Row (New) -->
+      <div class="analytical-charts-grid">
+        <!-- 1. Follower vs Profile Views -->
+        <section class="card chart-card" id="followerProfileCard">
+          <div class="card-header">
+            <h2><i class="fas fa-chart-line"></i> Profile Views vs New Followers</h2>
+            <div class="drill-controls">
+              <button class="btn-drill" onclick="handleDrill('followerProfile', 'up')"
+                title="Higher Level (Month/Year)"><i class="fas fa-arrow-up"></i></button>
+              <button class="btn-drill" onclick="handleDrill('followerProfile', 'down')" title="More Detail (Day)"><i
+                  class="fas fa-arrow-down"></i></button>
+            </div>
+          </div>
+          <div class="chart-container-medium">
+            <div class="chart-scroll-wrapper">
+              <canvas id="followerProfileChart"></canvas>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Video Views vs Reach -->
+        <section class="card chart-card" id="viewsReachCard">
+          <div class="card-header">
+            <h2><i class="fas fa-chart-bar"></i> Video Views vs Reach</h2>
+            <div class="drill-controls">
+              <button class="btn-drill" onclick="handleDrill('viewsReach', 'up')" title="Higher Level (Month/Year)"><i
+                  class="fas fa-arrow-up"></i></button>
+              <button class="btn-drill" onclick="handleDrill('viewsReach', 'down')" title="More Detail (Day)"><i
+                  class="fas fa-arrow-down"></i></button>
+            </div>
+          </div>
+          <div class="chart-container-medium">
+            <div class="chart-scroll-wrapper">
+              <canvas id="viewsReachChart"></canvas>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- 3. Audience activity - Moved to separate row -->
+      <div class="full-width-chart-row">
+        <section class="card chart-card" id="audienceActivityCard">
+          <div class="card-header">
+            <h2><i class="fas fa-wave-square"></i> Followers Activity on Tiktok Platform</h2>
+            <div class="drill-controls">
+              <button class="btn-drill" onclick="handleDrill('audienceActivityLine', 'up')"
+                title="Higher Level (Month/Year)"><i class="fas fa-arrow-up"></i></button>
+              <button class="btn-drill" onclick="handleDrill('audienceActivityLine', 'down')"
+                title="More Detail (Day)"><i class="fas fa-arrow-down"></i></button>
+            </div>
+          </div>
+          <div class="chart-container-medium">
+            <div class="chart-scroll-wrapper">
+              <canvas id="audienceActivityLineChart"></canvas>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Demographics Overview Row (New) -->
+      <div class="demographics-charts-grid">
+        <!-- 4. Audience by Gender -->
+        <section class="card chart-card">
+          <div class="card-header">
+            <h2><i class="fas fa-venus-mars"></i> Audience by Gender</h2>
+          </div>
+          <div class="chart-container-medium">
+            <canvas id="genderChart"></canvas>
+          </div>
+        </section>
+
+        <!-- 5. Audience by Age -->
+        <section class="card chart-card">
+          <div class="card-header">
+            <h2><i class="fas fa-birthday-cake"></i> Audience by Age</h2>
+          </div>
+          <div class="chart-container-medium">
+            <canvas id="ageChart"></canvas>
+          </div>
+        </section>
+      </div>
+
+      <!-- Hourly Activity Insights Row (New) -->
+      <div class="demographics-charts-grid" style="margin-top: 1.25rem;">
+        <!-- 6. Top 5 Hours -->
+        <section class="card chart-card">
+          <div class="card-header">
+            <h2><i class="fas fa-crown"></i> Top 5 Peak Hours Activity</h2>
+          </div>
+          <div class="chart-container-medium">
+            <canvas id="topHourlyChart"></canvas>
+          </div>
+        </section>
+
+        <!-- 7. Hourly Activity Table -->
+        <section class="card chart-card">
+          <div class="card-header">
+            <h2><i class="fas fa-list-ol"></i> Hourly Activity Details</h2>
+          </div>
+          <div class="table-scroll-container" style="max-height: 320px;">
+            <table id="hourlyActivityTable" class="insights-table">
+              <thead>
+                <tr>
+                  <th class="text-center" style="width: 40px;">#</th>
+                  <th onclick="sortTable('hourlyActivityTable', 1)">Hour <i class="fas fa-sort"></i></th>
+                  <th class="text-right" onclick="sortTable('hourlyActivityTable', 2)">Count <i class="fas fa-sort"></i>
+                  </th>
+                  <th class="text-right" onclick="sortTable('hourlyActivityTable', 3)">% OF TOTAL <i
+                      class="fas fa-sort"></i></th>
+
+
+                </tr>
+              </thead>
+              <tbody id="hourlyActivityTableBody">
+                <tr>
+                  <td colspan="3" class="text-center">Loading...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- Geographic Insights Row (New) -->
+      <div class="geographic-charts-grid" style="margin-top: 1.25rem;">
+        <!-- 8. Top 10 Countries -->
+        <section class="card chart-card">
+          <div class="card-header">
+            <h2><i class="fas fa-globe"></i> Top 10 Countries by followers</h2>
+          </div>
+          <div class="chart-container-medium">
+            <canvas id="countriesChart"></canvas>
+          </div>
+        </section>
+
+        <!-- 9. Top 10 Cities -->
+        <section class="card chart-card" id="citiesCard">
+          <div class="card-header">
+            <h2><i class="fas fa-city"></i> Top 10 Cities by followers</h2>
+          </div>
+          <div class="chart-container-medium">
+            <canvas id="citiesChart"></canvas>
+          </div>
+        </section>
+
+        <!-- 10. Map Visualization -->
+        <section class="card chart-card">
+          <div class="card-header">
+            <h2><i class="fas fa-map-marked-alt"></i> Audience Distribution Map</h2>
+          </div>
+          <div class="chart-container-medium" id="mapChartContainer">
+            <div id="geoChart" style="width: 100%; height: 100%;"></div>
+          </div>
+        </section>
+      </div>
+
+
+      <!-- Daily Metrics Table (Moved from Content) -->
+      <div class="dashboard-row" style="margin-top: 1.25rem; margin-bottom: 1.25rem;">
+        <div class="row-full-width">
+          <section class="card">
+            <div class="card-header">
+              <h2><i class="fas fa-table"></i> Daily Performance Metrics (Detailed)</h2>
+            </div>
+            <div class="table-scroll-container">
+              <table id="metricsTable" class="insights-table sortable-table">
+                <thead>
+                  <tr>
+                    <th onclick="sortTable('metricsTable', 0)">Date <i class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTable('metricsTable', 1)">Followers <i class="fas fa-sort"></i>
+                    </th>
+                    <th class="text-right" onclick="sortTable('metricsTable', 2)">Video Views <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTable('metricsTable', 3)">Likes <i class="fas fa-sort"></i>
+                    </th>
+                    <th class="text-right" onclick="sortTable('metricsTable', 4)">Comments <i class="fas fa-sort"></i>
+                    </th>
+                    <th class="text-right" onclick="sortTable('metricsTable', 5)">Shares <i class="fas fa-sort"></i>
+                    </th>
+                    <th class="text-right" onclick="sortTable('metricsTable', 6)">Profile Views <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTable('metricsTable', 7)">New Followers <i
+                        class="fas fa-sort"></i></th>
+                  </tr>
+                </thead>
+                <tbody id="metricsTableBody">
+                  <tr>
+                    <td colspan="8" class="text-center">Loading...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- Follower Activity Heatmap Pivot Table -->
+      <div class="dashboard-row" style="margin-top: 1.25rem; margin-bottom: 1.25rem;">
+        <div class="row-full-width">
+          <section class="card">
+            <div class="card-header">
+              <h2><i class="fas fa-th"></i> Follower Activity Heatmap</h2>
+            </div>
+            <div class="heatmap-container">
+              <table id="activityHeatmap" class="heatmap-table">
+                <!-- Generated by JS -->
+                <thead>
+                  <tr>
+                    <th>Hour</th>
+                    <th>Mon</th>
+                    <th>Tue</th>
+                    <th>Wed</th>
+                    <th>Thu</th>
+                    <th>Fri</th>
+                    <th>Sat</th>
+                    <th>Sun</th>
+                  </tr>
+                </thead>
+                <tbody id="activityHeatmapBody">
+                  <tr>
+                    <td colspan="8" class="text-center">Loading...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+
+
+      <!-- Top 10 Video Tables (Overview) - Individual Rows -->
+      <div class="dashboard-row" style="margin-top: 1.25rem;">
+        <div class="row-full-width">
+          <section class="card">
+            <div class="card-header">
+              <h2><i class="fas fa-eye"></i> TOP 10 VIDEOS HAVE MOST VIEWS</h2>
+            </div>
+            <div class="table-scroll-container" style="max-height: 520px;">
+              <table id="topViewsOverviewTable" class="insights-table">
+                <thead>
+                  <tr>
+                    <th class="text-center" style="width: 40px;">#</th>
+                    <th onclick="sortTable('topViewsOverviewTable', 1)">Video Create Time <i class="fas fa-sort"></i>
+                    </th>
+                    <th onclick="sortTable('topViewsOverviewTable', 2)">Video Caption <i class="fas fa-sort"></i></th>
+                    <th>Video Preview</th>
+                    <th>Video Link</th>
+                    <th class="text-right" onclick="sortTable('topViewsOverviewTable', 5)">Views <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTable('topViewsOverviewTable', 6)">Reach <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTable('topViewsOverviewTable', 7)">NEW FOLLOWER <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTable('topViewsOverviewTable', 8)">Likes <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTable('topViewsOverviewTable', 9)">Comments <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTable('topViewsOverviewTable', 10)">Shares <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTable('topViewsOverviewTable', 11)">Engagement Rate <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTable('topViewsOverviewTable', 12)">Watch Full Rate (%) <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTable('topViewsOverviewTable', 13)">Total Time Watched <i
+                        class="fas fa-sort"></i></th>
+                  </tr>
+                </thead>
+                <tbody id="topViewsOverviewTableBody">
+                  <tr>
+                    <td colspan="14" class="text-center">Loading...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <div class="dashboard-row" style="margin-top: 1.25rem; margin-bottom: 1.25rem;">
+        <div class="row-full-width">
+          <section class="card">
+            <div class="card-header">
+              <h2><i class="fas fa-bolt"></i> TOP 10 VIDEOS HAVE MOST ENGAGEMENT RATE</h2>
+            </div>
+            <div class="table-scroll-container" style="max-height: 520px;">
+              <table id="topEngOverviewTable" class="insights-table">
+                <thead>
+                  <tr>
+                    <th class="text-center" style="width: 40px;">#</th>
+                    <th onclick="sortTable('topEngOverviewTable', 1)">Video Create Time <i class="fas fa-sort"></i></th>
+                    <th onclick="sortTable('topEngOverviewTable', 2)">Video Caption <i class="fas fa-sort"></i></th>
+                    <th>Video Preview</th>
+                    <th>Video Link</th>
+                    <th class="text-right" onclick="sortTable('topEngOverviewTable', 5)">Views <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTable('topEngOverviewTable', 6)">Reach <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTable('topEngOverviewTable', 7)">NEW FOLLOWER <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTable('topEngOverviewTable', 8)">Likes <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTable('topEngOverviewTable', 9)">Comments <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTable('topEngOverviewTable', 10)">Shares <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTable('topEngOverviewTable', 11)">Engagement Rate <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTable('topEngOverviewTable', 12)">Watch Full Rate (%) <i
+                        class="fas fa-sort"></i></th>
+                    <th class="text-right" onclick="sortTable('topEngOverviewTable', 13)">Total Time Watched <i
+                        class="fas fa-sort"></i></th>
+                  </tr>
+                </thead>
+                <tbody id="topEngOverviewTableBody">
+                  <tr>
+                    <td colspan="14" class="text-center">Loading...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+
+    </div> <!-- End #view-overview -->
+
+    <!-- VIEW: CONTENT -->
+    <div id="view-content" class="view-section hidden">
+
+      <!-- Content KPI Grid (8 Cards - 2 Rows of 4) -->
+      <div class="kpi-grid-4col">
+        <div class="kpi-card views">
+          <div class="kpi-icon-wrapper"><i class="fas fa-eye"></i></div>
+          <div class="kpi-content">
+            <h3>Total Video Views</h3>
+            <p id="cKpiVideoViews" class="kpi-value">--</p>
+          </div>
+        </div>
+        <div class="kpi-card reach">
+          <div class="kpi-icon-wrapper"><i class="fas fa-bullseye"></i></div>
+          <div class="kpi-content">
+            <h3>Unique Reach</h3>
+            <p id="cKpiVideoReach" class="kpi-value">--</p>
+          </div>
+        </div>
+
+        <div class="kpi-card watch-rate">
+          <div class="kpi-icon-wrapper"><i class="fas fa-play-circle"></i></div>
+          <div class="kpi-content">
+            <h3>Full Watch Rate</h3>
+            <p id="cKpiWatchRate" class="kpi-value">--</p>
+          </div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-icon-wrapper"><i class="fas fa-clock"></i></div>
+          <div class="kpi-content">
+            <h3>Avg Time Watched</h3>
+            <p id="cKpiAvgTime" class="kpi-value">--</p>
+          </div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-icon-wrapper"><i class="fas fa-hourglass-half"></i></div>
+          <div class="kpi-content">
+            <h3>Total Time Watched</h3>
+            <p id="cKpiTotalTime" class="kpi-value">--</p>
+          </div>
+        </div>
+        <div class="kpi-card engagement">
+          <div class="kpi-icon-wrapper"><i class="fas fa-heart"></i></div>
+          <div class="kpi-content">
+            <h3>Total Likes</h3>
+            <p id="cKpiLikes" class="kpi-value">--</p>
+          </div>
+        </div>
+        <div class="kpi-card shares">
+          <div class="kpi-icon-wrapper"><i class="fas fa-share"></i></div>
+          <div class="kpi-content">
+            <h3>Total Shares</h3>
+            <p id="cKpiShares" class="kpi-value">--</p>
+          </div>
+        </div>
+        <div class="kpi-card comments">
+          <div class="kpi-icon-wrapper"><i class="fas fa-comments"></i></div>
+          <div class="kpi-content">
+            <h3>Total Comments</h3>
+            <p id="cKpiComments" class="kpi-value">--</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Audience Demographics Row (Content Specific) -->
+      <div class="demographics-charts-grid" style="margin-top: 1.25rem;">
+        <section class="card chart-card">
+          <div class="card-header">
+            <h2><i class="fas fa-venus-mars"></i> Content Audience Genders</h2>
+          </div>
+          <div class="chart-container-medium">
+            <canvas id="contentGenderChart"></canvas>
+          </div>
+        </section>
+
+        <section class="card chart-card">
+          <div class="card-header">
+            <h2><i class="fas fa-globe"></i> Content Audience Countries</h2>
+          </div>
+          <div class="chart-container-medium">
+            <canvas id="contentCountriesChart"></canvas>
+          </div>
+        </section>
+      </div>
+
+      <!-- Audience Stats Row (New) -->
+      <div class="demographics-charts-grid" style="margin-top: 1.25rem;">
+        <!-- Viewer Types Chart -->
+        <section class="card chart-card">
+          <div class="card-header">
+            <h2><i class="fas fa-users-viewfinder"></i> Viewer types <i class="fas fa-info-circle info-icon"
+                title="Data based on estimated counts from TikTok API"></i></h2>
+          </div>
+          <div id="viewerTypesContainer" class="viewer-types-container">
+            <div class="loading-placeholder">Loading viewer data...</div>
+          </div>
+        </section>
+
+        <!-- Impression Sources Table -->
+        <section class="card chart-card">
+          <div class="card-header">
+            <h2><i class="fas fa-layer-group"></i> Impression sources</h2>
+          </div>
+          <div class="table-scroll-container" style="max-height: 300px;">
+            <table id="impressionSourcesTable" class="insights-table">
+              <thead>
+                <tr>
+                  <th>Source</th>
+                  <th class="text-right">Value</th>
+                  <th class="text-right" style="width: 30%;">% of Total</th>
+                </tr>
+              </thead>
+              <tbody id="impressionSourcesTableBody">
+                <tr>
+                  <td colspan="3" class="text-center">Loading...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- Top Videos Table -->
+      <div class="dashboard-row" style="margin-top: 1.25rem; margin-bottom: 1.25rem;">
+        <div class="row-full-width">
+          <section class="card">
+            <div class="card-header">
+              <h2><i class="fas fa-table"></i> Content Report</h2>
+            </div>
+            <div class="table-scroll-container" style="max-height: 520px;">
+              <table id="topVideosTable" class="insights-table">
+                <thead>
+                  <tr>
+                    <th class="text-center" style="width: 40px;">#</th>
+                    <th onclick="sortTable('topVideosTable', 1)">Video Create Time <i class="fas fa-sort"></i></th>
+                    <th onclick="sortTable('topVideosTable', 2)">Video Caption <i class="fas fa-sort"></i></th>
+                    <th>Video Preview</th>
+                    <th>Video Link</th>
+                    <th class="text-right" onclick="sortTable('topVideosTable', 5)">Views <i class="fas fa-sort"></i>
+                    </th>
+                    <th class="text-right" onclick="sortTable('topVideosTable', 6)">Reach <i class="fas fa-sort"></i>
+                    </th>
+                    <th class="text-right" onclick="sortTable('topVideosTable', 7)">NEW FOLLOWER <i
+                        class="fas fa-sort"></i>
+                    </th>
+                    <th class="text-right" onclick="sortTable('topVideosTable', 8)">Likes <i class="fas fa-sort"></i>
+                    </th>
+                    <th class="text-right" onclick="sortTable('topVideosTable', 9)">Comments <i class="fas fa-sort"></i>
+                    </th>
+                    <th class="text-right" onclick="sortTable('topVideosTable', 10)">Shares <i class="fas fa-sort"></i>
+                    </th>
+                    <th class="text-right" onclick="sortTable('topVideosTable', 11)">Engagement Rate <i
+                        class="fas fa-sort"></i>
+                    </th>
+                    <th class="text-right" onclick="sortTable('topVideosTable', 12)">Watch Full Rate (%) <i
+                        class="fas fa-sort"></i>
+                    </th>
+                    <th class="text-right" onclick="sortTable('topVideosTable', 13)">Total Time Watched <i
+                        class="fas fa-sort"></i></th>
+                  </tr>
+                </thead>
+                <tbody id="topVideosTableBody">
+                  <tr>
+                    <td colspan="14" class="text-center">Loading...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+
+
+
+    </div> <!-- End view-content -->
+
+    <!-- VIEW: BENCHMARKS MARKET -->
+    <div id="view-benchmarks" class="view-section hidden">
+      <div class="section-header-styled">
+        <h2><i class="fas fa-chart-line"></i> Industry Benchmarks Market</h2>
+        <p>Compare your account performance against 24 different business categories on TikTok.</p>
+      </div>
+
+      <!-- Analysis Options Row -->
+      <div class="benchmarks-controls-row">
+        <div class="search-box">
+          <i class="fas fa-search"></i>
+          <input type="text" id="benchmarkSearchInput" placeholder="Search business category..." />
+        </div>
+        <div class="filter-box">
+          <label>Sort by:</label>
+          <select id="benchmarkSortSelect" class="custom-select-small">
+            <option value="category">Category Name</option>
+            <option value="avgEngagementRate">Engagement Rate</option>
+            <option value="avgVideoViews">Average Views</option>
+            <option value="avgFollowerCount">Follower Count</option>
+            <option value="avgFollowerGrowth">Growth Rate</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Table Row -->
+      <div class="dashboard-row">
+        <div class="row-full-width">
+          <section class="card">
+            <div class="card-header">
+              <h2><i class="fas fa-table"></i> Category Comparison Table</h2>
+            </div>
+            <div class="table-scroll-container" style="max-height: 600px;">
+              <table id="benchmarkTable" class="insights-table benchmark-market-table">
+                <thead>
+                  <tr>
+                    <th class="text-center" style="width: 50px;">Rank</th>
+                    <th>Business Category</th>
+                    <th class="text-right">Engagement Rate</th>
+                    <th class="text-right">Avg Views</th>
+                    <th class="text-right">Avg Followers</th>
+                    <th class="text-right">Growth Rate</th>
+                    <th class="text-right">Avg Likes</th>
+                    <th class="text-right">Avg Comments</th>
+                    <th class="text-right">Avg Shares</th>
+                  </tr>
+                </thead>
+                <tbody id="benchmarkTableBody">
+                  <!-- Generated by JS -->
+                  <tr>
+                    <td colspan="9" class="text-center">Loading benchmark data...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- Visualizations Row -->
+      <div class="demographics-charts-grid" style="margin-top: 1.25rem;">
+        <!-- Radar Chart -->
+        <section class="card chart-card">
+          <div class="card-header">
+            <h2><i class="fas fa-braille"></i> Multi-Metric Comparison (Top 5)</h2>
+          </div>
+          <div class="chart-container-medium">
+            <canvas id="benchmarkRadarChart"></canvas>
+          </div>
+        </section>
+
+        <!-- Bubble Chart / Positioning -->
+        <section class="card chart-card">
+          <div class="card-header">
+            <h2><i class="fas fa-bullseye"></i> Category Positioning Map</h2>
+          </div>
+          <div class="chart-container-medium">
+            <canvas id="benchmarkBubbleChart"></canvas>
+          </div>
+        </section>
+      </div>
+
+      <!-- Top Performing Cards -->
+      <div class="top-performers-row" style="margin-top: 1.25rem; margin-bottom: 2rem;">
+        <div class="top-performer-card rank-1" id="topCat1">
+          <!-- Rank 1 content -->
+        </div>
+        <div class="top-performer-card rank-2" id="topCat2">
+          <!-- Rank 2 content -->
+        </div>
+        <div class="top-performer-card rank-3" id="topCat3">
+          <!-- Rank 3 content -->
+        </div>
+      </div>
+
+    </div> <!-- End view-benchmarks -->
+
+  </div> <!-- End .container -->
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast"></div>
+
+  <!-- Custom JavaScript -->
+  <?!= include('JavaScript') ?>
+</body>
+
+</html>

@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <base target="_top">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      padding: 16px;
+      background: #f5f5f5;
+      font-size: 13px;
+    }
+
+    .container {
+      background: white;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 12px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    }
+
+    h3 {
+      font-size: 16px;
+      margin-bottom: 12px;
+      color: #1a73e8;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .label {
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: #333;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .required {
+      color: #d93025;
+      font-size: 12px;
+    }
+
+    .optional {
+      color: #5f6368;
+      font-size: 11px;
+      font-weight: normal;
+    }
+
+    .auto-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 3px 8px;
+      border-radius: 12px;
+      font-size: 10px;
+      font-weight: 600;
+      margin-left: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .auto-badge::before {
+      content: "✨";
+      font-size: 11px;
+    }
+
+    input[type="date"],
+    select {
+      width: 100%;
+      padding: 8px;
+      border: 1px solid #dadce0;
+      border-radius: 4px;
+      font-size: 13px;
+      margin-bottom: 12px;
+    }
+
+    select[multiple] {
+      height: 150px;
+    }
+
+    .checkbox-group {
+      max-height: 200px;
+      overflow-y: auto;
+      border: 1px solid #dadce0;
+      border-radius: 4px;
+      padding: 8px;
+      margin-bottom: 12px;
+      background: #fafafa;
+    }
+
+    .checkbox-item {
+      display: flex;
+      align-items: flex-start;
+      margin-bottom: 8px;
+      padding: 6px;
+      border-radius: 3px;
+      transition: background 0.2s;
+    }
+
+    .checkbox-item:hover {
+      background: #e8f0fe;
+    }
+
+    .checkbox-item input[type="checkbox"] {
+      margin-right: 8px;
+      margin-top: 2px;
+      flex-shrink: 0;
+    }
+
+    .checkbox-item label {
+      font-size: 12px;
+      cursor: pointer;
+      flex: 1;
+    }
+
+    .tooltip {
+      color: #5f6368;
+      cursor: help;
+      font-size: 11px;
+      display: block;
+      margin-top: 2px;
+      line-height: 1.4;
+    }
+
+    button {
+      width: 100%;
+      padding: 12px;
+      background: #1a73e8;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    button:hover {
+      background: #1557b0;
+    }
+
+    button:disabled {
+      background: #dadce0;
+      cursor: not-allowed;
+    }
+
+    .info-box {
+      background: #e8f0fe;
+      border-left: 3px solid #1a73e8;
+      padding: 10px;
+      margin-bottom: 12px;
+      border-radius: 4px;
+      font-size: 12px;
+      color: #174ea6;
+    }
+
+    .warning-box {
+      background: #fef7e0;
+      border-left: 3px solid #f9ab00;
+      padding: 10px;
+      margin-bottom: 12px;
+      border-radius: 4px;
+      font-size: 12px;
+      color: #b06000;
+    }
+
+    .success-box {
+      background: #e6f4ea;
+      border-left: 3px solid #1e8e3e;
+      padding: 10px;
+      margin-bottom: 12px;
+      border-radius: 4px;
+      font-size: 12px;
+      color: #137333;
+    }
+
+    .error-box {
+      background: #fce8e6;
+      border-left: 3px solid #d93025;
+      padding: 10px;
+      margin-bottom: 12px;
+      border-radius: 4px;
+      font-size: 12px;
+      color: #c5221f;
+    }
+
+    .magic-box {
+      background: linear-gradient(135deg, #667eea20 0%, #764ba220 100%);
+      border-left: 3px solid #667eea;
+      padding: 12px;
+      margin-bottom: 12px;
+      border-radius: 4px;
+      font-size: 12px;
+      color: #4c5fd5;
+      animation: pulse 2s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 1;
+      }
+
+      50% {
+        opacity: 0.8;
+      }
+    }
+
+    .magic-box strong {
+      color: #667eea;
+    }
+
+    #loading {
+      text-align: center;
+      padding: 20px;
+      display: none;
+    }
+
+    .spinner {
+      border: 3px solid #f3f3f3;
+      border-top: 3px solid #1a73e8;
+      border-radius: 50%;
+      width: 40px;
+      height: 40px;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 12px;
+    }
+
+    @keyframes spin {
+      0% {
+        transform: rotate(0deg);
+      }
+
+      100% {
+        transform: rotate(360deg);
+      }
+    }
+
+    .select-all-btn {
+      background: #f1f3f4;
+      color: #202124;
+      padding: 6px 12px;
+      font-size: 11px;
+      margin-bottom: 8px;
+      width: auto;
+      display: inline-block;
+      margin-right: 4px;
+    }
+
+    .select-all-btn:hover {
+      background: #e8eaed;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .field-group {
+      margin-bottom: 16px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid #e0e0e0;
+    }
+
+    .field-group:last-child {
+      border-bottom: none;
+    }
+
+    .stats-preview {
+      background: #f8f9fa;
+      border-radius: 4px;
+      padding: 8px;
+      margin-top: 8px;
+      font-size: 11px;
+      color: #5f6368;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="info-box">
+    ℹ️ <strong>TikTok GMV Max Reports</strong><br>
+    Select report type, date range, and configure dimensions/filters/metrics below.<br>
+    <br>
+    💡 <strong>Tip:</strong> After importing, use <strong>TikTok GMV Max → Schedule Auto Refresh</strong> to enable
+    automatic updates with Rolling 90-Day Window (saves API quota!)
+  </div>
+
+  <div class="container">
+    <h3>📅 Date Range</h3>
+    <div class="label">Start Date <span class="required">*</span></div>
+    <input type="date" id="startDate" required>
+
+    <div class="label">End Date <span class="required">*</span></div>
+    <input type="date" id="endDate" required>
+  </div>
+
+  <div class="container">
+    <h3>📝 Sheet Name</h3>
+    <div class="label">Custom Sheet Name <span class="required">*</span></div>
+    <input type="text" id="sheetName" placeholder="e.g., My_Campaign_Data, TikTok_Nov_2024" required
+      oninput="validateSheetName()">
+    <div class="helper-text">
+      ℹ️ Enter a unique name for your sheet. If a sheet with this name already exists, it will be cleared and
+      overwritten.
+    </div>
+    <div id="sheetNameError" class="helper-text required hidden">
+      ⚠️ Sheet name is required
+    </div>
+  </div>
+
+  <div class="container">
+    <h3>📊 Report Type</h3>
+    <div class="label">Select Report <span class="required">*</span></div>
+    <select id="reportType" onchange="updateReportOptions()">
+      <option value="">-- Choose Report Type --</option>
+      <option value="all_campaigns">For all GMV Max Campaigns</option>
+      <optgroup label="📦 Product GMV Max">
+        <option value="product_campaign">Campaign-level metrics</option>
+        <option value="product_product">Product-level metrics ✨ Auto</option>
+        <option value="product_creative">Creative-level metrics ✨ Auto</option>
+      </optgroup>
+      <optgroup label="🎥 LIVE GMV Max">
+        <option value="live_campaign">Campaign-level metrics</option>
+        <option value="live_livestream">Livestream-level metrics ✨ Auto</option>
+      </optgroup>
+    </select>
+  </div>
+
+  <div id="reportConfig" class="hidden">
+    <!-- Dimensions -->
+    <div class="container">
+      <h3>🎯 Dimensions</h3>
+      <div class="label">Select Dimension <span class="required">*</span></div>
+      <select id="dimension" onchange="updateMetricsBasedOnDimension()"></select>
+    </div>
+
+    <!-- Filters -->
+    <div id="filtersContainer" class="container hidden">
+      <h3>🔍 Filters</h3>
+      <div id="filtersContent"></div>
+    </div>
+
+    <!-- Metrics -->
+    <div class="container">
+      <h3>📈 Metrics</h3>
+      <div class="label">Select Metrics <span class="required">*</span></div>
+      <button class="select-all-btn" onclick="selectAllMetrics()">Select All</button>
+      <button class="select-all-btn" onclick="deselectAllMetrics()">Deselect All</button>
+      <div id="metricsContent" class="checkbox-group"></div>
+    </div>
+
+    <!-- Submit -->
+    <button id="submitBtn" onclick="submitReport()">🚀 Fetch Data</button>
+  </div>
+
+  <div id="loading">
+    <div class="spinner"></div>
+    <div>Fetching data from TikTok API...</div>
+    <div style="font-size: 11px; color: #5f6368; margin-top: 8px;">This may take a few minutes</div>
+  </div>
+
+  <div id="result"></div>
+
+  <script>
+    let reportConfigs = {};
+
+    // Load report configs from server
+    google.script.run
+      .withSuccessHandler(function (configs) {
+        reportConfigs = configs;
+        console.log('Report configs loaded', configs);
+      })
+      .getReportConfigs();
+
+    // Set default dates
+    window.onload = function () {
+      const today = new Date();
+      const thirtyDaysAgo = new Date(today);
+      thirtyDaysAgo.setDate(today.getDate() - 30);
+
+      document.getElementById('endDate').valueAsDate = today;
+      document.getElementById('startDate').valueAsDate = thirtyDaysAgo;
+    };
+
+    function updateReportOptions() {
+      const reportType = document.getElementById('reportType').value;
+      const reportConfig = document.getElementById('reportConfig');
+
+      if (!reportType) {
+        reportConfig.classList.add('hidden');
+        return;
+      }
+
+      reportConfig.classList.remove('hidden');
+
+      const config = reportConfigs[reportType];
+      if (!config) return;
+
+      // Update dimensions
+      updateDimensions(config.dimensions);
+
+      // Update filters
+      updateFilters(config.filters, config);
+
+      // Update metrics (will be filtered based on dimension selection)
+      updateMetrics(config.metrics);
+
+      // Show auto-fill warning if needed
+      showAutoFillWarning(config);
+    }
+
+    function updateDimensions(dimensions) {
+      const select = document.getElementById('dimension');
+      select.innerHTML = '<option value="">-- Select Dimension --</option>';
+
+      dimensions.forEach(dim => {
+        const option = document.createElement('option');
+        option.value = dim.value;
+        option.textContent = dim.label;
+        select.appendChild(option);
+      });
+    }
+
+    function updateFilters(filters, config) {
+      const container = document.getElementById('filtersContainer');
+      const content = document.getElementById('filtersContent');
+
+      if (!filters || Object.keys(filters).length === 0) {
+        container.classList.add('hidden');
+        return;
+      }
+
+      container.classList.remove('hidden');
+      content.innerHTML = '';
+
+      const dimension = document.getElementById('dimension').value;
+
+      Object.entries(filters).forEach(([key, filterConfig]) => {
+        // Conditional display based on dimension
+        if (key === 'creative_types' && dimension !== '["item_id"]') return;
+        if (key === 'creative_delivery_statuses' && dimension === '["item_id"]') return;
+        if (key === 'search_word' && dimension === '["item_id"]') return;
+
+        const div = document.createElement('div');
+        div.className = 'field-group';
+
+        // Label with auto-badge if applicable
+        const label = document.createElement('div');
+        label.className = 'label';
+
+        let labelHTML = formatFilterName(key) + ' ';
+
+        if (filterConfig.auto) {
+          labelHTML += '<span class="auto-badge">Auto-fill</span>';
+        } else if (filterConfig.required) {
+          labelHTML += '<span class="required">*</span>';
+        } else {
+          labelHTML += '<span class="optional">(optional)</span>';
+        }
+
+        label.innerHTML = labelHTML;
+        div.appendChild(label);
+
+        // Tooltip
+        if (filterConfig.description) {
+          const tooltip = document.createElement('div');
+          tooltip.className = 'tooltip';
+          tooltip.textContent = filterConfig.description;
+          div.appendChild(tooltip);
+        }
+
+        // Auto-fill magic box
+        if (filterConfig.auto) {
+          const magicBox = document.createElement('div');
+          magicBox.className = 'magic-box';
+
+          let autoDescription = '✨ <strong>Smart Auto-fill</strong><br>';
+
+          if (key === 'campaign_ids') {
+            const campaignType = config.name.includes('LIVE') ? 'LIVE' : 'Product';
+            autoDescription += `System will automatically fetch all ${campaignType} campaign IDs from your selected date range.`;
+          } else if (key === 'item_group_ids') {
+            autoDescription += 'System will automatically fetch all product SPU IDs based on the campaigns found.';
+          } else if (key === 'room_ids') {
+            autoDescription += 'System will automatically fetch all livestream room IDs based on the campaigns found.';
+          }
+
+          autoDescription += '<div class="stats-preview">⏳ This happens automatically when you click "Fetch Data"</div>';
+
+          magicBox.innerHTML = autoDescription;
+          div.appendChild(magicBox);
+        }
+
+        // Fixed values
+        if (filterConfig.fixed) {
+          const info = document.createElement('div');
+          info.className = 'warning-box';
+          info.innerHTML = '⚠️ Fixed value: ' + filterConfig.fixed.join(', ');
+          div.appendChild(info);
+        }
+
+        // Input field (only if not auto and not fixed)
+        if (filterConfig.options && !filterConfig.fixed && !filterConfig.auto) {
+          const checkboxGroup = document.createElement('div');
+          checkboxGroup.className = 'checkbox-group';
+
+          filterConfig.options.forEach(option => {
+            const checkboxItem = document.createElement('div');
+            checkboxItem.className = 'checkbox-item';
+
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.id = `filter_${key}_${option}`;
+            checkbox.value = option;
+            checkbox.dataset.filterKey = key;
+
+            const optionLabel = document.createElement('label');
+            optionLabel.htmlFor = checkbox.id;
+            optionLabel.textContent = option.replace(/_/g, ' ');
+
+            checkboxItem.appendChild(checkbox);
+            checkboxItem.appendChild(optionLabel);
+            checkboxGroup.appendChild(checkboxItem);
+          });
+
+          div.appendChild(checkboxGroup);
+        } else if (!filterConfig.fixed && !filterConfig.auto) {
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.id = `filter_${key}`;
+          input.placeholder = `Enter ${formatFilterName(key)}`;
+          input.style.width = '100%';
+          input.style.padding = '8px';
+          input.style.border = '1px solid #dadce0';
+          input.style.borderRadius = '4px';
+          input.style.marginBottom = '12px';
+          div.appendChild(input);
+        }
+
+        content.appendChild(div);
+      });
+    }
+
+    function updateMetrics(metrics) {
+      const content = document.getElementById('metricsContent');
+      content.innerHTML = '';
+
+      // Store all metrics for later filtering
+      window.allMetrics = metrics;
+
+      // Apply filtering based on current dimension
+      updateMetricsBasedOnDimension();
+    }
+
+    function updateMetricsBasedOnDimension() {
+      const reportType = document.getElementById('reportType').value;
+      const dimension = document.getElementById('dimension').value;
+      const content = document.getElementById('metricsContent');
+
+      // Check if we need to filter metrics
+      const shouldFilterMetrics = reportType === 'product_product' && dimension && (
+        dimension === '["campaign_id","item_group_id"]' ||
+        dimension === '["campaign_id","item_group_id","stat_time_day"]' ||
+        dimension === '["campaign_id","item_group_id","stat_time_hour"]'
+      );
+
+      // Define allowed metrics for the special case
+      const allowedMetrics = ['cost', 'orders', 'cost_per_order', 'gross_revenue', 'roi'];
+
+      // Get metrics to display
+      let metricsToDisplay = window.allMetrics || [];
+
+      if (shouldFilterMetrics) {
+        // Filter to only show allowed metrics
+        metricsToDisplay = metricsToDisplay.filter(metric =>
+          allowedMetrics.includes(metric.value)
+        );
+
+        // Show info box
+        if (metricsToDisplay.length > 0) {
+          const infoBox = document.createElement('div');
+          infoBox.className = 'warning-box';
+          infoBox.innerHTML = '⚠️ <strong>Limited metrics:</strong> When using Campaign + Product dimensions, only performance metrics (cost, orders, cost_per_order, gross_revenue, roi) are available due to TikTok API restrictions.';
+          content.parentElement.insertBefore(infoBox, content);
+        }
+      } else {
+        // Remove any existing info box
+        const existingInfoBox = content.parentElement.querySelector('.warning-box');
+        if (existingInfoBox) {
+          existingInfoBox.remove();
+        }
+      }
+
+      // NEW LOGIC: Filter metrics for live_livestream with campaign_id dimensions
+      const shouldFilterLiveMetrics = reportType === 'live_livestream' && dimension && (
+        dimension === '["campaign_id","room_id"]' ||
+        dimension === '["campaign_id","room_id","stat_time_day"]' ||
+        dimension === '["campaign_id","room_id","stat_time_hour"]'
+      );
+
+      // Define restricted metrics for livestream with campaign_id
+      const restrictedLiveMetrics = ['live_name', 'live_status', 'live_launched_time', 'live_duration'];
+
+      if (shouldFilterLiveMetrics) {
+        // Filter out restricted metrics
+        metricsToDisplay = metricsToDisplay.filter(metric =>
+          !restrictedLiveMetrics.includes(metric.value)
+        );
+
+        // Show warning message
+        if (metricsToDisplay.length > 0) {
+          const warningBox = document.createElement('div');
+          warningBox.className = 'warning-box';
+          warningBox.id = 'live-metrics-warning';
+          warningBox.innerHTML = '⚠️ <strong>Limited metrics:</strong> When using Campaign + Room dimensions, the following metrics are not available: live_name, live_status, live_launched_time, live_duration. Use "Room ID only" dimensions to access all metrics.';
+
+          // Insert warning before metrics content
+          content.parentElement.insertBefore(warningBox, content);
+        }
+      } else {
+        // Remove warning if switching to unrestricted dimension
+        const existingWarning = content.parentElement.querySelector('#live-metrics-warning');
+        if (existingWarning) {
+          existingWarning.remove();
+        }
+      }
+
+      // NEW: Filter metrics for product_creative with ["item_id"]
+      const shouldFilterCreativeItemId = reportType === 'product_creative' && dimension === '["item_id"]';
+
+      if (shouldFilterCreativeItemId) {
+        const allowedCreativeMetrics = [
+          'title', 'item_id', 'tt_account_name', 'tt_account_profile_image_url', 'tt_account_authorization_type',
+          'shop_content_type', 'creative_delivery_status', 'cost', 'orders', 'cost_per_order', 'gross_revenue',
+          'roi', 'product_impressions', 'product_clicks', 'product_click_rate', 'ad_click_rate', 'ad_conversion_rate',
+          'ad_video_view_rate_2s', 'ad_video_view_rate_6s', 'ad_video_view_rate_p25', 'ad_video_view_rate_p50',
+          'ad_video_view_rate_p75', 'ad_video_view_rate_p100'
+        ];
+
+        metricsToDisplay = metricsToDisplay.filter(metric =>
+          allowedCreativeMetrics.includes(metric.value)
+        );
+
+        // Show info box
+        if (metricsToDisplay.length > 0) {
+          const infoBox = document.createElement('div');
+          infoBox.className = 'warning-box';
+          infoBox.id = 'creative-metrics-warning';
+          infoBox.innerHTML = '⚠️ <strong>Limited metrics:</strong> When using Creative (item_id) only dimension, only specific attribute and delivery metrics are available due to TikTok API restrictions.';
+          content.parentElement.insertBefore(infoBox, content);
+        }
+      } else {
+        // Remove any existing creative info box
+        const existingCreativeWarning = content.parentElement.querySelector('#creative-metrics-warning');
+        if (existingCreativeWarning) {
+          existingCreativeWarning.remove();
+        }
+      }
+
+      // NEW: Filter metrics for product_creative with campaign dimensions
+      const shouldFilterCreativeCampaignDims = reportType === 'product_creative' && dimension && (
+        dimension === '["campaign_id","item_group_id","item_id"]' ||
+        dimension === '["campaign_id","item_group_id","item_id","stat_time_day_virtual"]'
+      );
+      // Define attribute metrics to exclude for campaign dimensions
+      const creativeAttributeMetrics = [
+        'title', 'item_id', 'tt_account_name', 'tt_account_profile_image_url',
+        'tt_account_authorization_type', 'shop_content_type'
+      ];
+      if (shouldFilterCreativeCampaignDims) {
+        // Filter out attribute metrics
+        metricsToDisplay = metricsToDisplay.filter(metric =>
+          !creativeAttributeMetrics.includes(metric.value)
+        );
+
+        // Show warning message
+        if (metricsToDisplay.length > 0) {
+          const warningBox = document.createElement('div');
+          warningBox.className = 'warning-box';
+          warningBox.id = 'creative-campaign-metrics-warning';
+          warningBox.innerHTML = '⚠️ <strong>Limited metrics:</strong> When using Campaign + Product + Creative dimensions, attribute metrics (title, item_id, tt_account_name, profile image, authorization type, shop content type) are not available. Use "Creative (item_id) only" to access all metrics.';
+
+          // Insert warning before metrics content
+          content.parentElement.insertBefore(warningBox, content);
+        }
+      } else {
+        // Remove warning if switching to unrestricted dimension
+        const existingWarning = content.parentElement.querySelector('#creative-campaign-metrics-warning');
+        if (existingWarning) {
+          existingWarning.remove();
+        }
+      }
+
+      // Clear and rebuild metrics list
+      content.innerHTML = '';
+
+      metricsToDisplay.forEach(metric => {
+        const div = document.createElement('div');
+        div.className = 'checkbox-item';
+
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.id = `metric_${metric.value}`;
+        checkbox.value = metric.value;
+        checkbox.className = 'metric-checkbox';
+
+        const label = document.createElement('label');
+        label.htmlFor = checkbox.id;
+
+        const mainText = document.createElement('div');
+        mainText.textContent = metric.value;
+        mainText.style.fontWeight = '600';
+
+        const description = document.createElement('div');
+        description.className = 'tooltip';
+        description.textContent = metric.description;
+
+        label.appendChild(mainText);
+        label.appendChild(description);
+
+        div.appendChild(checkbox);
+        div.appendChild(label);
+        content.appendChild(div);
+      });
+    }
+
+    function showAutoFillWarning(config) {
+      const result = document.getElementById('result');
+
+      if (config.autoCampaignIds || config.autoItemGroupIds || config.autoRoomIds) {
+        let autoItems = [];
+        if (config.autoCampaignIds) autoItems.push('Campaign IDs');
+        if (config.autoItemGroupIds) autoItems.push('Product IDs');
+        if (config.autoRoomIds) autoItems.push('Room IDs');
+
+        result.innerHTML = `<div class="magic-box">
+          ✨ <strong>Smart Auto-fill Enabled</strong><br>
+          This report will automatically fetch: ${autoItems.join(', ')}<br>
+          <div class="stats-preview">🎯 The system will first query prerequisite reports to gather necessary IDs</div>
+        </div>`;
+      } else {
+        result.innerHTML = '';
+      }
+    }
+
+    function selectAllMetrics() {
+      document.querySelectorAll('.metric-checkbox').forEach(cb => cb.checked = true);
+    }
+
+    function deselectAllMetrics() {
+      document.querySelectorAll('.metric-checkbox').forEach(cb => cb.checked = false);
+    }
+
+    function formatFilterName(key) {
+      return key.split('_').map(word =>
+        word.charAt(0).toUpperCase() + word.slice(1)
+      ).join(' ');
+    }
+
+    function submitReport() {
+      const startDate = document.getElementById('startDate').value;
+      const endDate = document.getElementById('endDate').value;
+      const reportType = document.getElementById('reportType').value;
+      const dimension = document.getElementById('dimension').value;
+      const sheetName = document.getElementById('sheetName').value.trim();  // ✅ NEW
+
+      // ✅ VALIDATE SHEET NAME FIRST
+      if (!sheetName) {
+        showError('⚠️ Please enter a sheet name');
+        document.getElementById('sheetName').focus();
+        return;
+      }
+
+      if (!startDate || !endDate || !reportType || !dimension) {
+        showError('Please fill in all required fields');
+        return;
+      }
+
+      // Get selected metrics
+      const metrics = Array.from(document.querySelectorAll('.metric-checkbox:checked'))
+        .map(cb => cb.value);
+
+      if (metrics.length === 0) {
+        showError('Please select at least one metric');
+        return;
+      }
+
+      // Get filters
+      const filters = {};
+      const config = reportConfigs[reportType];
+
+      if (config.filters) {
+        Object.entries(config.filters).forEach(([key, filterConfig]) => {
+          if (filterConfig.fixed) {
+            filters[key] = filterConfig.fixed;
+          } else if (filterConfig.options && !filterConfig.auto) {
+            const selected = Array.from(document.querySelectorAll(`input[data-filter-key="${key}"]:checked`))
+              .map(cb => cb.value);
+            if (selected.length > 0) {
+              filters[key] = selected;
+            }
+          } else if (!filterConfig.auto) {
+            const input = document.getElementById(`filter_${key}`);
+            if (input && input.value) {
+              filters[key] = input.value.split(',').map(s => s.trim());
+            }
+          }
+        });
+      }
+
+      // Default creative_types for ["item_id"] if not selected
+      if (dimension === '["item_id"]' && !filters.creative_types) {
+        filters.creative_types = ['ADS_AND_ORGANIC'];
+      }
+
+      const params = {
+        reportType,
+        startDate,
+        endDate,
+        dimension,
+        filters,
+        metrics,
+        sheetName  // ✅ PASS CUSTOM SHEET NAME TO BACKEND
+      };
+
+      console.log('Submitting with params:', params);
+
+      // Show loading
+      document.getElementById('submitBtn').disabled = true;
+      document.getElementById('loading').style.display = 'block';
+      document.getElementById('result').innerHTML = '';
+
+      // Call server
+      google.script.run
+        .withSuccessHandler(onSuccess)
+        .withFailureHandler(onError)
+        .fetchTikTokDataFromSidebar(params);
+    }
+
+    function onSuccess(response) {
+      document.getElementById('submitBtn').disabled = false;
+      document.getElementById('loading').style.display = 'none';
+
+      if (response.success) {
+        let statsHTML = '';
+        if (response.stats) {
+          statsHTML = `
+            <div class="stats-preview">
+              📊 Stats:<br>
+              • Records: ${response.stats.records}<br>
+              • API Chunks: ${response.stats.chunks}<br>
+              • Fetch Time: ${Math.round(response.stats.fetchTime / 60)}m ${response.stats.fetchTime % 60}s<br>
+              • Write Time: ${response.stats.writeTime}s<br>
+              • Total Time: ${Math.round(response.stats.totalTime / 60)}m ${response.stats.totalTime % 60}s
+              ${response.stats.autoCampaignIds ? `<br>• Auto-filled Campaign IDs: ${response.stats.autoCampaignIds}` : ''}
+              ${response.stats.autoItemGroupIds ? `<br>• Auto-filled Product IDs: ${response.stats.autoItemGroupIds}` : ''}
+              ${response.stats.autoRoomIds ? `<br>• Auto-filled Room IDs: ${response.stats.autoRoomIds}` : ''}
+            </div>
+          `;
+        }
+
+        document.getElementById('result').innerHTML =
+          `<div class="success-box">
+            ✅ <strong>Success!</strong><br>
+            ${response.message}<br>
+            Data written to sheet: <strong>${response.sheetName}</strong>
+            ${statsHTML}
+          </div>`;
+      } else {
+        document.getElementById('result').innerHTML =
+          `<div class="error-box">
+            ❌ <strong>Error</strong><br>
+            ${response.message}
+          </div>`;
+      }
+    }
+
+    function onError(error) {
+      document.getElementById('submitBtn').disabled = false;
+      document.getElementById('loading').style.display = 'none';
+
+      document.getElementById('result').innerHTML =
+        `<div class="error-box">
+          ❌ <strong>Error</strong><br>
+          ${error.message || error}
+        </div>`;
+    }
+
+    function showError(message) {
+      document.getElementById('result').innerHTML =
+        `<div class="error-box">⚠️ ${message}</div>`;
+    }
+
+    // ✅ NEW: Validate sheet name input
+    function validateSheetName() {
+      const sheetNameInput = document.getElementById('sheetName');
+      const sheetNameError = document.getElementById('sheetNameError');
+      const submitBtn = document.getElementById('submitBtn');
+      const sheetName = sheetNameInput.value.trim();
+
+      if (sheetName.length > 0) {
+        sheetNameInput.classList.remove('error');
+        sheetNameInput.classList.add('valid');
+        sheetNameError.classList.add('hidden');
+        // Check other required fields before enabling button
+        checkAllRequiredFields();
+      } else {
+        sheetNameInput.classList.add('error');
+        sheetNameInput.classList.remove('valid');
+        sheetNameError.classList.remove('hidden');
+        submitBtn.disabled = true;
+      }
+    }
+
+    // ✅ NEW: Check all required fields
+    function checkAllRequiredFields() {
+      const startDate = document.getElementById('startDate').value;
+      const endDate = document.getElementById('endDate').value;
+      const reportType = document.getElementById('reportType').value;
+      const dimension = document.getElementById('dimension').value;
+      const sheetName = document.getElementById('sheetName').value.trim();
+      const submitBtn = document.getElementById('submitBtn');
+
+      // Enable submit button only if all required fields are filled
+      if (startDate && endDate && reportType && dimension && sheetName) {
+        submitBtn.disabled = false;
+      } else {
+        submitBtn.disabled = true;
+      }
+    }
+
+    // Optional: Call checkAllRequiredFields on input changes for other fields
+    document.getElementById('startDate').addEventListener('input', checkAllRequiredFields);
+    document.getElementById('endDate').addEventListener('input', checkAllRequiredFields);
+    document.getElementById('reportType').addEventListener('change', checkAllRequiredFields);
+    document.getElementById('dimension').addEventListener('change', checkAllRequiredFields);
+  </script>
+</body>
+
+</html>

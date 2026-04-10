@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --bg-color: #f1f5f9;
+      --card-bg: #ffffff;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --radius: 10px;
+      --accent-gradient: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px; color: var(--text-main); background: var(--bg-color);
+      display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+    }
+
+    /* Header */
+    .header { background: var(--accent-gradient); color: white; padding: 14px 16px; flex-shrink: 0; }
+    .header-title { font-size: 15px; font-weight: 700; letter-spacing: -0.3px; }
+    .header-sub { font-size: 11px; opacity: 0.8; margin-top: 2px; }
+
+    /* Pill Navigation */
+    .nav-pills { display: flex; gap: 0; background: var(--card-bg); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .pill-btn {
+      flex: 1; padding: 10px 4px; text-align: center; background: none; border: none;
+      font-weight: 600; font-size: 11px; color: var(--text-muted); cursor: pointer;
+      border-bottom: 2px solid transparent; transition: all 0.2s; white-space: nowrap;
+    }
+    .pill-btn:hover { color: var(--primary); background: #f8fafc; }
+    .pill-btn.active { color: var(--primary); background: #eff6ff; border-bottom-color: var(--primary); }
+    .pill-icon { display: block; font-size: 15px; margin-bottom: 2px; }
+
+    /* Content */
+    .content-area { flex: 1; overflow-y: auto; padding: 12px; }
+    .tab-content { display: none; animation: fadeIn 0.2s ease; }
+    .tab-content.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+    /* Section */
+    .section {
+      background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .section-title {
+      font-size: 13px; font-weight: 700; color: var(--text-main);
+      margin-bottom: 10px; display: flex; align-items: center; gap: 6px;
+      border-bottom: 1px solid var(--border); padding-bottom: 8px;
+    }
+
+    /* Accordion */
+    .accordion { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; overflow: hidden; }
+    .accordion-header {
+      padding: 10px 12px; background: #f8fafc; cursor: pointer; display: flex;
+      justify-content: space-between; align-items: center; font-weight: 600; font-size: 12px;
+      border-bottom: 1px solid transparent; transition: all 0.15s;
+    }
+    .accordion-header:hover { background: #f1f5f9; }
+    .accordion-header.open { border-bottom-color: var(--border); background: #eff6ff; }
+    .accordion-arrow { transition: transform 0.2s; font-size: 10px; }
+    .accordion-header.open .accordion-arrow { transform: rotate(90deg); }
+    .accordion-body { display: none; padding: 8px 12px; }
+    .accordion-header.open + .accordion-body { display: block; }
+
+    /* Dashboard card rows */
+    .dash-row { display: flex; justify-content: space-between; margin-bottom: 3px; font-size: 11.5px; }
+    .dash-label { color: var(--text-muted); }
+    .dash-value { font-weight: 500; text-align: right; max-width: 58%; word-wrap: break-word; }
+    .sheet-card {
+      border: 1px solid var(--border); border-radius: 6px; padding: 10px; margin-bottom: 6px;
+      background: #fafbfc; position: relative; overflow: hidden;
+    }
+    .sheet-card::before { content:''; position:absolute; top:0; left:0; width:3px; height:100%; background: var(--border); }
+    .sheet-card.sync-on::before { background: var(--success); }
+    .sheet-card.sync-off::before { background: var(--danger); }
+    .sheet-card-title { font-weight: 600; font-size: 12px; margin-bottom: 6px; display: flex; justify-content: space-between; }
+
+    /* Badges */
+    .badge { padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 600; text-transform: uppercase; }
+    .badge-on { background: #dcfce7; color: #166534; }
+    .badge-off { background: #fee2e2; color: #991b1b; }
+    .badge-info { background: #dbeafe; color: #1e40af; }
+
+    /* Config summary row */
+    .config-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid #f1f5f9; font-size: 12px; }
+    .config-row:last-child { border-bottom: none; }
+    .config-key { color: var(--text-muted); }
+    .config-val { font-weight: 600; color: var(--text-main); }
+    .config-val.connected { color: var(--success); }
+    .config-val.disconnected { color: var(--danger); }
+
+    /* Form */
+    label { display: block; font-weight: 500; margin-bottom: 4px; font-size: 12px; color: var(--text-muted); }
+    input[type="text"], input[type="password"], input[type="date"], select {
+      width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px;
+      font-size: 13px; margin-bottom: 10px; transition: border 0.2s; background: var(--bg-color); max-width: 100%;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--primary); background: #fff; }
+
+    /* Checkboxes */
+    .check-item {
+      display: flex; align-items: center; padding: 8px 10px;
+      border: 1px solid var(--border); border-radius: 6px; cursor: pointer; transition: all 0.15s; margin-bottom: 6px;
+    }
+    .check-item:hover { background: #f1f5f9; border-color: #cbd5e1; }
+    .check-item input[type="checkbox"] { margin-right: 10px; width: 16px; height: 16px; cursor: pointer; accent-color: var(--primary); flex-shrink: 0; }
+    .check-item label { margin: 0; cursor: pointer; flex: 1; font-weight: 500; color: var(--text-main); font-size: 13px; }
+    .check-desc { display: block; font-size: 11px; color: var(--text-muted); font-weight: 400; margin-top: 1px; }
+
+    /* Module row for Fetch tab */
+    .module-row {
+      border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 8px; background: #fafbfc;
+    }
+    .module-row-header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .module-row-header input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer; }
+    .module-row-header label { font-weight: 600; font-size: 13px; color: var(--text-main); margin: 0; cursor: pointer; }
+    .module-sheet-input { margin-left: 26px; }
+    .module-sheet-input label { font-size: 11px; }
+
+    /* Toggle switch */
+    .toggle { position: relative; width: 36px; height: 20px; flex-shrink: 0; }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-slider {
+      position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
+      background: #cbd5e1; border-radius: 20px; transition: 0.2s;
+    }
+    .toggle-slider::before {
+      content: ''; position: absolute; height: 16px; width: 16px;
+      left: 2px; bottom: 2px; background: white; border-radius: 50%; transition: 0.2s;
+    }
+    .toggle input:checked + .toggle-slider { background: var(--success); }
+    .toggle input:checked + .toggle-slider::before { transform: translateX(16px); }
+
+    /* Buttons */
+    .btn {
+      width: 100%; padding: 10px; border: none; border-radius: 6px; font-size: 13px;
+      font-weight: 600; cursor: pointer; transition: all 0.2s; display: flex; justify-content: center; align-items: center; gap: 6px;
+    }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-gradient { background: var(--accent-gradient); color: white; }
+    .btn-gradient:hover { opacity: 0.9; }
+    .btn-secondary { background: var(--bg-color); color: var(--text-main); border: 1px solid var(--border); }
+    .btn-secondary:hover { background: #e2e8f0; }
+    .btn-danger { background: #fef2f2; color: var(--danger); border: 1px solid #fecaca; }
+    .btn-danger:hover { background: #fee2e2; }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-sm { padding: 6px 12px; font-size: 12px; width: auto; }
+
+    /* Utils */
+    .hidden { display: none !important; }
+    .info-box { background: #eff6ff; border-left: 3px solid var(--primary); padding: 9px 10px; border-radius: 4px; font-size: 11.5px; margin-bottom: 10px; color: #1e3a8a; }
+    .warning-box { background: #fffbeb; border-left: 3px solid var(--warning); padding: 9px 10px; border-radius: 4px; font-size: 11.5px; margin-bottom: 10px; color: #92400e; }
+    .status-msg { margin-top: 10px; padding: 10px; border-radius: 6px; font-size: 12px; text-align: center; }
+    .status-success { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+    .status-error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    .empty-state { text-align: center; padding: 30px 16px; color: var(--text-muted); font-size: 12px; }
+    .empty-state .emoji { font-size: 28px; margin-bottom: 8px; display: block; }
+
+    /* Bulk Action Bar */
+    .bulk-bar { margin-bottom: 10px; }
+    .bulk-bar-row { display: flex; gap: 6px; margin-bottom: 6px; }
+    .bulk-bar-row .btn { font-size: 11.5px; padding: 7px 0; }
+    .btn-danger-solid { background: var(--danger); color: white; border: none; }
+    .btn-danger-solid:hover { background: #dc2626; }
+
+    /* Bulk checkbox inside sheet-card */
+    .bulk-chk-wrap { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
+    .bulk-chk-wrap input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--primary); cursor: pointer; margin: 0; }
+    .bulk-chk-wrap label { font-size: 11px; color: var(--text-muted); cursor: pointer; margin: 0; }
+
+    /* Toast */
+    .toast {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      background: #1e293b; color: #fff; padding: 10px 20px; border-radius: 8px;
+      font-size: 12px; font-weight: 600; z-index: 2000; opacity: 0;
+      transition: opacity 0.3s ease; pointer-events: none; white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    }
+    .toast.show { opacity: 1; }
+
+    /* Spinner */
+    .spinner { border: 3px solid rgba(255,255,255,0.3); border-top: 3px solid #fff; border-radius: 50%; width: 16px; height: 16px; animation: spin 1s linear infinite; }
+    .spinner-dark { border-color: rgba(0,0,0,0.1); border-top-color: var(--primary); }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+    #globalLoader {
+      position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(255,255,255,0.85); z-index: 1000;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; backdrop-filter: blur(3px);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Loader -->
+  <div id="globalLoader">
+    <div class="spinner spinner-dark" style="width:30px;height:30px;border-width:4px;"></div>
+    <div id="loaderText" style="margin-top:12px;font-weight:600;color:var(--primary);">Initializing...</div>
+  </div>
+
+  <!-- Header -->
+  <div class="header">
+    <div class="header-title">📊 Facebook Page Insights</div>
+    <div class="header-sub" id="header-status">Connecting...</div>
+  </div>
+
+  <!-- 3-Tab Navigation -->
+  <div class="nav-pills">
+    <button class="pill-btn active" onclick="switchTab('tab-dashboard', event)">
+      <span class="pill-icon">📋</span>Dashboard
+    </button>
+    <button class="pill-btn" onclick="switchTab('tab-fetch', event)">
+      <span class="pill-icon">📥</span>Fetch Data
+    </button>
+    <button class="pill-btn" onclick="switchTab('tab-autosync', event)">
+      <span class="pill-icon">⚙️</span>Auto-Sync
+    </button>
+  </div>
+
+  <div class="content-area">
+
+    <!-- ===================== TAB 1: DASHBOARD ===================== -->
+    <div class="tab-content active" id="tab-dashboard">
+      <div class="section" id="sec-config-summary">
+        <div class="section-title">⚡ Quick Status</div>
+        <div class="config-row">
+          <span class="config-key">Connection</span>
+          <span class="config-val" id="dash-conn-status">Checking...</span>
+        </div>
+        <div class="config-row">
+          <span class="config-key">Schedule</span>
+          <span class="config-val" id="dash-schedule-text">-</span>
+        </div>
+      </div>
+      <div class="section">
+        <div class="section-title">🔄 Data Sources</div>
+        <div class="bulk-bar" id="bulk-bar">
+          <div class="bulk-bar-row">
+            <button class="btn btn-secondary" style="flex:1;" onclick="bulkSelectAll()">☑️ Select All</button>
+            <button class="btn btn-secondary" style="flex:1;" onclick="bulkDeselectAll()">⬜ Deselect All</button>
+          </div>
+          <div class="bulk-bar-row">
+            <button class="btn btn-danger-solid" style="flex:1;" onclick="bulkStopSyncs()">🛑 Stop Selected Syncs</button>
+          </div>
+        </div>
+        <div id="dash-container">
+          <div class="empty-state"><span class="emoji">📭</span>No data sources configured yet.<br>Use the <b>Fetch Data</b> tab to import data first.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================== TAB 2: FETCH DATA ===================== -->
+    <div class="tab-content" id="tab-fetch">
+
+      <!-- Auth: Not Connected -->
+      <div class="section" id="auth-form">
+        <div class="section-title">🔑 Connect to Facebook</div>
+        <label>App ID</label>
+        <input type="text" id="appId" placeholder="Enter App ID">
+        <label>App Secret</label>
+        <input type="password" id="appSecret" placeholder="Enter App Secret">
+        <label>User Access Token</label>
+        <input type="password" id="accessToken" placeholder="Enter Short-Lived Token">
+        <button class="btn btn-gradient" onclick="connectFb()">🔗 Connect & Exchange Token</button>
+      </div>
+
+      <!-- Auth: Connected -->
+      <div class="section hidden" id="auth-connected">
+        <div class="section-title">🔑 Facebook Connection</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+          <div>
+            <div style="font-size:12px;color:var(--text-muted);">Account:</div>
+            <div style="font-weight:600;" id="lbl-account-name">-</div>
+          </div>
+          <span class="badge badge-on">Connected</span>
+        </div>
+        <button class="btn btn-danger btn-sm" onclick="disconnectFb()" style="margin-top:6px;">Disconnect</button>
+      </div>
+
+      <!-- Manual Import (moved ABOVE fanpage) -->
+      <div class="section hidden" id="sec-manual">
+        <div class="section-title">📥 Manual Import</div>
+        <div class="warning-box">Select a fanpage, date range, and data modules below. Then click RUN.</div>
+
+        <!-- Fanpage selector -->
+        <label>Target Fanpage</label>
+        <select id="sel-pages" onchange="onPageChange()">
+          <option value="">-- Select Fanpage --</option>
+        </select>
+
+        <!-- Date Range -->
+        <div style="display:flex; gap:8px;">
+          <div style="flex:1;min-width:0;"><label>Start Date</label><input type="date" id="date-start" style="max-width:100%;"></div>
+          <div style="flex:1;min-width:0;"><label>End Date</label><input type="date" id="date-end" style="max-width:100%;"></div>
+        </div>
+
+        <!-- Module selection with sheet name inputs -->
+        <label style="margin-top:4px;">Select data modules & target sheets:</label>
+        
+        <div class="module-row">
+          <div class="module-row-header">
+            <input type="checkbox" id="man_page" checked>
+            <label for="man_page">Page Insights</label>
+          </div>
+          <div class="module-sheet-input">
+            <label>Sheet name:</label>
+            <input type="text" id="sheet_page" value="Page_Daily_Metrics" style="margin-bottom:0;">
+          </div>
+        </div>
+
+        <div class="module-row">
+          <div class="module-row-header">
+            <input type="checkbox" id="man_city">
+            <label for="man_city">Audience by City</label>
+          </div>
+          <div class="module-sheet-input">
+            <label>Sheet name:</label>
+            <input type="text" id="sheet_city" value="Audience_City_Stats" style="margin-bottom:0;">
+          </div>
+        </div>
+
+        <div class="module-row">
+          <div class="module-row-header">
+            <input type="checkbox" id="man_country">
+            <label for="man_country">Audience by Country</label>
+          </div>
+          <div class="module-sheet-input">
+            <label>Sheet name:</label>
+            <input type="text" id="sheet_country" value="Audience_Country_Stats" style="margin-bottom:0;">
+          </div>
+        </div>
+
+        <div class="module-row">
+          <div class="module-row-header">
+            <input type="checkbox" id="man_post" checked>
+            <label for="man_post">Post Performance</label>
+          </div>
+          <div class="module-sheet-input">
+            <label>Sheet name:</label>
+            <input type="text" id="sheet_post" value="Posts_Performance" style="margin-bottom:0;">
+          </div>
+        </div>
+
+        <button class="btn btn-gradient" id="btn-manual" onclick="startManualImport()" style="margin-top:12px;">
+          ⚡ RUN MANUAL IMPORT
+        </button>
+      </div>
+
+      <div id="sys-msg-fetch" class="hidden status-msg"></div>
+    </div>
+
+    <!-- ===================== TAB 3: AUTO-SYNC ===================== -->
+    <div class="tab-content" id="tab-autosync">
+      
+      <div class="section">
+        <div class="section-title">⚙️ Auto-Sync Configuration</div>
+        <div class="info-box">Select a Fanpage, then toggle auto-sync for each sheet below.</div>
+
+        <!-- Step 1: Fanpage filter -->
+        <label>1. Select Fanpage</label>
+        <select id="as-fanpage" onchange="loadAutoSyncModules()">
+          <option value="">-- Select Fanpage --</option>
+        </select>
+
+        <!-- Step 2: Module accordions with sheet toggles -->
+        <div id="as-modules-container">
+          <div class="empty-state"><span class="emoji">📋</span>Select a Fanpage above to view configured sheets.</div>
+        </div>
+      </div>
+      
+      <!-- Step 3: Schedule -->
+      <div class="section">
+        <div class="section-title">⏰ Trigger Schedule</div>
+        <label>How often should auto-sync run?</label>
+        <div style="display:flex; gap:8px;">
+          <select id="sel-frequency" style="margin-bottom:0;">
+            <option value="0">Disabled</option>
+            <option value="1">Every 1 Hour</option>
+            <option value="4">Every 4 Hours</option>
+            <option value="12">Every 12 Hours</option>
+            <option value="24">Daily (1 AM)</option>
+          </select>
+          <button class="btn btn-primary btn-sm" style="width:auto;padding:0 20px;" onclick="applySchedule()">Apply</button>
+        </div>
+      </div>
+
+      <div id="sys-msg-autosync" class="hidden status-msg"></div>
+    </div>
+
+  </div>
+
+<script>
+  let isConnected = false;
+  let currentPages = []; // Cached page list
+
+  // ===== INIT =====
+  window.onload = () => {
+    switchTab('tab-dashboard');
+    google.script.run
+      .withSuccessHandler(res => {
+        if (res.isConnected) {
+          isConnected = true;
+          document.getElementById('header-status').textContent = 'Connected · ' + res.name;
+          document.getElementById('auth-form').classList.add('hidden');
+          document.getElementById('auth-connected').classList.remove('hidden');
+          document.getElementById('lbl-account-name').textContent = res.name;
+          document.getElementById('sec-manual').classList.remove('hidden');
+          document.getElementById('dash-conn-status').textContent = '✅ Connected';
+          document.getElementById('dash-conn-status').className = 'config-val connected';
+          loadPagesList();
+          loadDashboardData();
+        } else {
+          hideLoader();
+          document.getElementById('header-status').textContent = 'Not connected';
+          document.getElementById('dash-conn-status').textContent = '❌ Disconnected';
+          document.getElementById('dash-conn-status').className = 'config-val disconnected';
+        }
+      })
+      .withFailureHandler(() => {
+        hideLoader();
+        document.getElementById('header-status').textContent = 'Error';
+      })
+      .checkInitialStatus();
+  };
+
+  // ===== TAB SWITCHING =====
+  function switchTab(tabId, evt) {
+    document.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    if (evt && evt.currentTarget) {
+      evt.currentTarget.classList.add('active');
+    } else {
+      document.querySelectorAll('.pill-btn').forEach(b => {
+        if (b.getAttribute('onclick') && b.getAttribute('onclick').indexOf(tabId) !== -1) b.classList.add('active');
+      });
+    }
+    document.getElementById(tabId).classList.add('active');
+    if (tabId === 'tab-dashboard' && isConnected) loadDashboardData();
+    if (tabId === 'tab-autosync' && isConnected) loadAutoSyncFanpages();
+  }
+
+  // ===== AUTH =====
+  function connectFb() {
+    const appId = document.getElementById('appId').value.trim();
+    const appSecret = document.getElementById('appSecret').value.trim();
+    const token = document.getElementById('accessToken').value.trim();
+    if (!appId || !appSecret || !token) return showMsg('fetch', "Please fill all fields", false);
+    showLoader("Connecting...");
+    google.script.run
+      .withSuccessHandler(res => {
+        if (res.success) {
+          isConnected = true;
+          document.getElementById('header-status').textContent = 'Connected · ' + res.data.name;
+          document.getElementById('auth-form').classList.add('hidden');
+          document.getElementById('auth-connected').classList.remove('hidden');
+          document.getElementById('lbl-account-name').textContent = res.data.name;
+          document.getElementById('sec-manual').classList.remove('hidden');
+          document.getElementById('dash-conn-status').textContent = '✅ Connected';
+          loadPagesList();
+        } else { hideLoader(); showMsg('fetch', res.error, false); }
+      }).handleInitialConnection(appId, appSecret, token);
+  }
+
+  function disconnectFb() {
+    if (!confirm("Disconnect? All credentials and triggers will be deleted.")) return;
+    showLoader("Disconnecting...");
+    google.script.run.withSuccessHandler(() => google.script.host.close()).deleteConnection();
+  }
+
+  // ===== PAGES LIST =====
+  function loadPagesList() {
+    showLoader("Loading Pages...");
+    google.script.run
+      .withSuccessHandler(res => {
+        hideLoader();
+        if (res.success) {
+          currentPages = res.pages;
+          const sel = document.getElementById('sel-pages');
+          sel.innerHTML = '<option value="">-- Select Fanpage --</option>';
+          res.pages.forEach(p => {
+            sel.innerHTML += '<option value="' + p.id + '" data-token="' + p.access_token + '">' + p.name + '</option>';
+          });
+
+          // Set default dates
+          const end = new Date();
+          const start = new Date(); start.setDate(end.getDate() - 30);
+          document.getElementById('date-start').value = start.toISOString().split('T')[0];
+          document.getElementById('date-end').value = end.toISOString().split('T')[0];
+        } else {
+          showMsg('fetch', res.error, false);
+        }
+      }).getManagedPagesSidebar();
+  }
+
+  function onPageChange() {
+    const sel = document.getElementById('sel-pages');
+    if (!sel.value) return;
+    const opt = sel.options[sel.selectedIndex];
+    const pageId = sel.value;
+    const pageName = opt.textContent;
+    const pageToken = opt.getAttribute('data-token') || '';
+    google.script.run.updatePageMapping(pageId, pageName, pageToken);
+  }
+
+  // ===== MANUAL IMPORT =====
+  function startManualImport() {
+    const sel = document.getElementById('sel-pages');
+    if (!sel.value) return showMsg('fetch', "Please select a Fanpage.", false);
+    const opt = sel.options[sel.selectedIndex];
+
+    // Build modules array
+    const modules = [];
+    if (document.getElementById('man_page').checked)
+      modules.push({ module: 'page_insights', sheetName: document.getElementById('sheet_page').value.trim() });
+    if (document.getElementById('man_city').checked)
+      modules.push({ module: 'audience_city', sheetName: document.getElementById('sheet_city').value.trim() });
+    if (document.getElementById('man_country').checked)
+      modules.push({ module: 'audience_country', sheetName: document.getElementById('sheet_country').value.trim() });
+    if (document.getElementById('man_post').checked)
+      modules.push({ module: 'post_performance', sheetName: document.getElementById('sheet_post').value.trim() });
+
+    if (modules.length === 0) return showMsg('fetch', "Select at least one module.", false);
+    const dateStart = document.getElementById('date-start').value;
+    const dateEnd = document.getElementById('date-end').value;
+    if (!dateStart || !dateEnd) return showMsg('fetch', "Select a date range.", false);
+
+    const params = {
+      fanpageId: sel.value,
+      fanpageName: opt.textContent,
+      fanpageToken: opt.getAttribute('data-token') || '',
+      dateStart: dateStart,
+      dateEnd: dateEnd,
+      modules: modules
+    };
+
+    const btn = document.getElementById('btn-manual');
+    btn.disabled = true;
+    btn.innerHTML = '<div class="spinner"></div> Fetching...';
+
+    google.script.run
+      .withSuccessHandler(res => {
+        btn.disabled = false;
+        btn.innerHTML = '⚡ RUN MANUAL IMPORT';
+        if (res.success) {
+          showMsg('fetch', res.paused ? res.message : "✅ Import completed! Check Execution_Logs.", true);
+          loadDashboardData();
+        } else {
+          showMsg('fetch', res.error, false);
+        }
+      })
+      .withFailureHandler(err => {
+        btn.disabled = false;
+        btn.innerHTML = '⚡ RUN MANUAL IMPORT';
+        showMsg('fetch', err.message, false);
+      })
+      .runManualSyncFromUI(params);
+  }
+
+  // ===== DASHBOARD =====
+  function loadDashboardData() {
+    if (!isConnected) return;
+    const container = document.getElementById('dash-container');
+    container.innerHTML = '<div style="text-align:center;padding:20px;"><div class="spinner spinner-dark" style="margin:0 auto;"></div></div>';
+
+    google.script.run.withSuccessHandler(data => {
+      document.getElementById('dash-schedule-text').textContent = data.scheduleText;
+
+      if (!data.fanpages || data.fanpages.length === 0) {
+        container.innerHTML = '<div class="empty-state"><span class="emoji">📭</span>No data sources configured.<br>Use <b>Fetch Data</b> tab to start.</div>';
+        return;
+      }
+
+      let html = '';
+      data.fanpages.forEach(fp => {
+        html += '<div class="accordion">';
+        html += '<div class="accordion-header" onclick="toggleAccordion(this)">📄 ' + fp.name + ' <span class="accordion-arrow">▶</span></div>';
+        html += '<div class="accordion-body">';
+
+        if (fp.modules) {
+          Object.entries(fp.modules).forEach(([modKey, mod]) => {
+            html += '<div style="margin-bottom:8px;"><div style="font-weight:600;font-size:12px;color:var(--primary);margin-bottom:4px;">📊 ' + mod.label + '</div>';
+            if (mod.sheets) {
+              mod.sheets.forEach(s => {
+                const syncClass = s.autoSync ? 'sync-on' : 'sync-off';
+                const badgeClass = s.autoSync ? 'badge-on' : 'badge-off';
+                const badgeText = s.autoSync ? 'AUTO' : 'MANUAL';
+                const chkValue = fp.id + '|' + modKey + '|' + s.sheetName;
+                html += '<div class="sheet-card ' + syncClass + '">';
+                if (s.autoSync) {
+                  html += '<div class="bulk-chk-wrap"><input type="checkbox" class="bulk-chk" value="' + chkValue + '" id="chk_' + chkValue.replace(/[|\s]/g,'_') + '"><label for="chk_' + chkValue.replace(/[|\s]/g,'_') + '">Select</label></div>';
+                }
+                html += '<div class="sheet-card-title"><span>' + s.sheetName + '</span><span class="badge ' + badgeClass + '">' + badgeText + '</span></div>';
+                html += '<div class="dash-row"><span class="dash-label">Strategy:</span><span class="dash-value">' + s.strategy + '</span></div>';
+                html += '<div class="dash-row"><span class="dash-label">Next Sync:</span><span class="dash-value">' + s.nextSyncStart + ' → ' + s.nextSyncEnd + '</span></div>';
+                if (s.nextFullFetch) {
+                  html += '<div class="dash-row"><span class="dash-label">🗓 Full Fetch:</span><span class="dash-value badge-info" style="padding:1px 5px;">' + s.nextFullFetch + '</span></div>';
+                }
+                html += '<div class="dash-row"><span class="dash-label">Last Manual:</span><span class="dash-value">' + s.lastManual + '</span></div>';
+                html += '<div class="dash-row"><span class="dash-label">Last Auto:</span><span class="dash-value">' + s.lastAuto + '</span></div>';
+                html += '</div>';
+              });
+            }
+            html += '</div>';
+          });
+        }
+
+        html += '</div></div>';
+      });
+
+      container.innerHTML = html;
+    }).getDashboardData();
+  }
+
+  // ===== AUTO-SYNC TAB =====
+  function loadAutoSyncFanpages() {
+    google.script.run.withSuccessHandler(fps => {
+      const sel = document.getElementById('as-fanpage');
+      sel.innerHTML = '<option value="">-- Select Fanpage --</option>';
+      fps.forEach(fp => {
+        sel.innerHTML += '<option value="' + fp.id + '">' + fp.name + '</option>';
+      });
+    }).getDistinctFanpages();
+  }
+
+  function loadAutoSyncModules() {
+    const fpId = document.getElementById('as-fanpage').value;
+    const container = document.getElementById('as-modules-container');
+    if (!fpId) {
+      container.innerHTML = '<div class="empty-state"><span class="emoji">📋</span>Select a Fanpage above.</div>';
+      return;
+    }
+
+    container.innerHTML = '<div style="text-align:center;padding:15px;"><div class="spinner spinner-dark" style="margin:0 auto;"></div></div>';
+
+    google.script.run.withSuccessHandler(data => {
+      if (!data.modules || data.modules.length === 0) {
+        container.innerHTML = '<div class="empty-state"><span class="emoji">📭</span>No sheets configured for this Fanpage.<br>Use <b>Fetch Data</b> tab first.</div>';
+        return;
+      }
+
+      let html = '';
+      data.modules.forEach(mod => {
+        html += '<div class="accordion">';
+        html += '<div class="accordion-header open" onclick="toggleAccordion(this)">📊 ' + mod.label + ' <span class="badge badge-info" style="margin-left:auto;margin-right:8px;">' + mod.sheets.length + ' sheet(s)</span><span class="accordion-arrow">▶</span></div>';
+        html += '<div class="accordion-body" style="display:block;">';
+
+        mod.sheets.forEach(s => {
+          const checked = s.autoSync ? 'checked' : '';
+          html += '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 4px;border-bottom:1px solid #f1f5f9;">';
+          html += '<div><div style="font-weight:600;font-size:12px;">' + s.sheetName + '</div><div style="font-size:11px;color:var(--text-muted);">Strategy: ' + s.strategy + '</div></div>';
+          html += '<label class="toggle"><input type="checkbox" ' + checked + ' onchange="onToggleSync(\'' + fpId + '\',\'' + mod.module + '\',\'' + s.sheetName + '\', this.checked)"><span class="toggle-slider"></span></label>';
+          html += '</div>';
+        });
+
+        html += '</div></div>';
+      });
+
+      container.innerHTML = html;
+    }).getAutoSyncConfig(fpId);
+  }
+
+  function onToggleSync(fpId, module, sheetName, enabled) {
+    google.script.run.toggleAutoSyncFromUI(fpId, module, sheetName, enabled);
+  }
+
+  function applySchedule() {
+    const freq = document.getElementById('sel-frequency').value;
+    showLoader("Updating Schedule...");
+    google.script.run.withSuccessHandler(res => {
+      hideLoader();
+      showMsg('autosync', res, true);
+      loadDashboardData();
+    }).updateSchedule(freq);
+  }
+
+  // ===== ACCORDION =====
+  function toggleAccordion(el) {
+    el.classList.toggle('open');
+    const body = el.nextElementSibling;
+    body.style.display = el.classList.contains('open') ? 'block' : 'none';
+  }
+
+  // ===== BULK ACTIONS =====
+  function bulkSelectAll() {
+    document.querySelectorAll('.bulk-chk').forEach(cb => cb.checked = true);
+  }
+  function bulkDeselectAll() {
+    document.querySelectorAll('.bulk-chk').forEach(cb => cb.checked = false);
+  }
+  function bulkStopSyncs() {
+    const checked = document.querySelectorAll('.bulk-chk:checked');
+    if (checked.length === 0) {
+      showToast('⚠️ No items selected.', false);
+      return;
+    }
+    if (!confirm('Stop auto-sync for ' + checked.length + ' selected item(s)?')) return;
+    const keys = Array.from(checked).map(cb => cb.value);
+    showLoader('Stopping syncs...');
+    google.script.run
+      .withSuccessHandler(res => {
+        hideLoader();
+        showToast('✅ Stopped ' + res.count + ' sync(s) successfully.');
+        loadDashboardData();
+      })
+      .withFailureHandler(err => {
+        hideLoader();
+        showToast('❌ Error: ' + err.message, false);
+      })
+      .bulkStopAutoSync(keys);
+  }
+
+  // ===== HELPERS =====
+  function showLoader(txt) { document.getElementById('loaderText').textContent = txt; document.getElementById('globalLoader').classList.remove('hidden'); }
+  function hideLoader() { document.getElementById('globalLoader').classList.add('hidden'); }
+  function showMsg(tab, txt, success) {
+    const el = document.getElementById('sys-msg-' + tab);
+    if (!el) return;
+    el.textContent = txt;
+    el.className = 'status-msg ' + (success ? 'status-success' : 'status-error');
+    el.classList.remove('hidden');
+  }
+
+  // ===== TOAST =====
+  function showToast(msg, isSuccess) {
+    let toast = document.getElementById('app-toast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'app-toast';
+      toast.className = 'toast';
+      document.body.appendChild(toast);
+    }
+    toast.textContent = msg;
+    toast.style.background = (isSuccess === false) ? '#991b1b' : '#1e293b';
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 3000);
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    :root {
+      --primary: #fe2c55;
+      --primary-hover: #e5284d;
+      --bg-color: #f1f5f9;
+      --card-bg: #ffffff;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --radius: 10px;
+      --accent-gradient: linear-gradient(135deg, #fe2c55 0%, #25f4ee 100%);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px; color: var(--text-main); background: var(--bg-color);
+      display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+    }
+
+    /* Header */
+    .header { background: var(--accent-gradient); color: white; padding: 14px 16px; flex-shrink: 0; }
+    .header-title { font-size: 15px; font-weight: 700; letter-spacing: -0.3px; }
+    .header-sub { font-size: 11px; opacity: 0.85; margin-top: 2px; }
+
+    /* Pill Navigation */
+    .nav-pills { display: flex; gap: 0; background: var(--card-bg); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .pill-btn {
+      flex: 1; padding: 10px 4px; text-align: center; background: none; border: none;
+      font-weight: 600; font-size: 11px; color: var(--text-muted); cursor: pointer;
+      border-bottom: 2px solid transparent; transition: all 0.2s; white-space: nowrap;
+    }
+    .pill-btn:hover { color: var(--primary); background: #fff5f7; }
+    .pill-btn.active { color: var(--primary); background: #fff0f3; border-bottom-color: var(--primary); }
+    .pill-icon { display: block; font-size: 15px; margin-bottom: 2px; }
+
+    /* Content */
+    .content-area { flex: 1; overflow-y: auto; padding: 12px; }
+    .tab-content { display: none; animation: fadeIn 0.2s ease; }
+    .tab-content.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+    /* Section */
+    .section {
+      background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .section-title {
+      font-size: 13px; font-weight: 700; color: var(--text-main);
+      margin-bottom: 10px; display: flex; align-items: center; gap: 6px;
+      border-bottom: 1px solid var(--border); padding-bottom: 8px;
+    }
+
+    /* Accordion */
+    .accordion { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; overflow: hidden; }
+    .accordion-header {
+      padding: 10px 12px; background: #f8fafc; cursor: pointer; display: flex;
+      justify-content: space-between; align-items: center; font-weight: 600; font-size: 12px;
+      border-bottom: 1px solid transparent; transition: all 0.15s;
+    }
+    .accordion-header:hover { background: #f1f5f9; }
+    .accordion-header.open { border-bottom-color: var(--border); background: #fff0f3; }
+    .accordion-arrow { transition: transform 0.2s; font-size: 10px; }
+    .accordion-header.open .accordion-arrow { transform: rotate(90deg); }
+    .accordion-body { display: none; padding: 8px 12px; }
+    .accordion-header.open + .accordion-body { display: block; }
+
+    /* Dashboard card rows */
+    .dash-row { display: flex; justify-content: space-between; margin-bottom: 3px; font-size: 11.5px; }
+    .dash-label { color: var(--text-muted); }
+    .dash-value { font-weight: 500; text-align: right; max-width: 58%; word-wrap: break-word; }
+    .sheet-card {
+      border: 1px solid var(--border); border-radius: 6px; padding: 10px; margin-bottom: 6px;
+      background: #fafbfc; position: relative; overflow: hidden;
+    }
+    .sheet-card::before { content:''; position:absolute; top:0; left:0; width:3px; height:100%; background: var(--border); }
+    .sheet-card.sync-on::before { background: var(--success); }
+    .sheet-card.sync-off::before { background: var(--danger); }
+    .sheet-card-title { font-weight: 600; font-size: 12px; margin-bottom: 6px; display: flex; justify-content: space-between; }
+
+    /* Badges */
+    .badge { padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 600; text-transform: uppercase; }
+    .badge-on { background: #dcfce7; color: #166534; }
+    .badge-off { background: #fee2e2; color: #991b1b; }
+    .badge-info { background: #dbeafe; color: #1e40af; }
+
+    /* Config summary row */
+    .config-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid #f1f5f9; font-size: 12px; }
+    .config-row:last-child { border-bottom: none; }
+    .config-key { color: var(--text-muted); }
+    .config-val { font-weight: 600; color: var(--text-main); }
+
+    /* Form */
+    label { display: block; font-weight: 500; margin-bottom: 4px; font-size: 12px; color: var(--text-muted); }
+    input[type="text"], input[type="password"], input[type="date"], select {
+      width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px;
+      font-size: 13px; margin-bottom: 10px; transition: border 0.2s; background: var(--bg-color); max-width: 100%;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--primary); background: #fff; }
+
+    /* Checkboxes */
+    .checkbox-group { max-height: 200px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; padding: 8px; margin-bottom: 10px; background: #fafafa; }
+    .checkbox-item { display: flex; align-items: flex-start; margin-bottom: 6px; padding: 6px; border-radius: 4px; transition: background 0.15s; }
+    .checkbox-item:hover { background: #fff0f3; }
+    .checkbox-item input[type="checkbox"] { margin-right: 8px; margin-top: 2px; flex-shrink: 0; accent-color: var(--primary); }
+    .checkbox-item label { font-size: 12px; cursor: pointer; flex: 1; margin: 0; }
+
+    /* Toggle switch */
+    .toggle { position: relative; width: 36px; height: 20px; flex-shrink: 0; }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-slider {
+      position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
+      background: #cbd5e1; border-radius: 20px; transition: 0.2s;
+    }
+    .toggle-slider::before {
+      content: ''; position: absolute; height: 16px; width: 16px;
+      left: 2px; bottom: 2px; background: white; border-radius: 50%; transition: 0.2s;
+    }
+    .toggle input:checked + .toggle-slider { background: var(--success); }
+    .toggle input:checked + .toggle-slider::before { transform: translateX(16px); }
+
+    /* Buttons */
+    .btn {
+      width: 100%; padding: 10px; border: none; border-radius: 6px; font-size: 13px;
+      font-weight: 600; cursor: pointer; transition: all 0.2s; display: flex; justify-content: center; align-items: center; gap: 6px;
+    }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-gradient { background: var(--accent-gradient); color: white; }
+    .btn-gradient:hover { opacity: 0.9; }
+    .btn-secondary { background: var(--bg-color); color: var(--text-main); border: 1px solid var(--border); }
+    .btn-secondary:hover { background: #e2e8f0; }
+    .btn-danger { background: #fef2f2; color: var(--danger); border: 1px solid #fecaca; }
+    .btn-danger:hover { background: #fee2e2; }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-sm { padding: 6px 12px; font-size: 12px; width: auto; }
+
+    .select-all-btn { background: #f1f3f4; color: #202124; padding: 6px 12px; font-size: 11px; margin-bottom: 8px; width: auto; display: inline-block; margin-right: 4px; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
+    .select-all-btn:hover { background: #e8eaed; }
+
+    /* Utils */
+    .hidden { display: none !important; }
+    .info-box { background: #eff6ff; border-left: 3px solid #2563eb; padding: 9px 10px; border-radius: 4px; font-size: 11.5px; margin-bottom: 10px; color: #1e3a8a; }
+    .warning-box { background: #fffbeb; border-left: 3px solid var(--warning); padding: 9px 10px; border-radius: 4px; font-size: 11.5px; margin-bottom: 10px; color: #92400e; }
+    .success-box { background: #f0fdf4; border-left: 3px solid var(--success); padding: 9px 10px; border-radius: 4px; font-size: 11.5px; margin-bottom: 10px; color: #166534; }
+    .error-box { background: #fef2f2; border-left: 3px solid var(--danger); padding: 9px 10px; border-radius: 4px; font-size: 11.5px; margin-bottom: 10px; color: #991b1b; }
+    .status-msg { margin-top: 10px; padding: 10px; border-radius: 6px; font-size: 12px; text-align: center; }
+    .status-success { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+    .status-error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    .empty-state { text-align: center; padding: 30px 16px; color: var(--text-muted); font-size: 12px; }
+    .empty-state .emoji { font-size: 28px; margin-bottom: 8px; display: block; }
+    .tooltip { color: #5f6368; cursor: help; font-size: 11px; display: block; margin-top: 2px; line-height: 1.4; }
+    .required { color: #d93025; font-size: 12px; }
+    .field-group { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid #e0e0e0; }
+    .field-group:last-child { border-bottom: none; }
+    .stats-preview { background: #f8f9fa; border-radius: 4px; padding: 8px; margin-top: 8px; font-size: 11px; color: #5f6368; }
+
+    /* Spinner */
+    .spinner { border: 3px solid rgba(255,255,255,0.3); border-top: 3px solid #fff; border-radius: 50%; width: 16px; height: 16px; animation: spin 1s linear infinite; }
+    .spinner-dark { border-color: rgba(0,0,0,0.1); border-top-color: var(--primary); }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+    #globalLoader {
+      position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(255,255,255,0.85); z-index: 1000;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; backdrop-filter: blur(3px);
+    }
+
+    /* Auto-fill magic box */
+    .magic-box {
+      background: linear-gradient(135deg, #667eea20 0%, #764ba220 100%);
+      border-left: 3px solid #667eea; padding: 10px; margin-bottom: 10px; border-radius: 4px; font-size: 12px; color: #4c5fd5;
+    }
+    .auto-badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white; padding: 2px 7px; border-radius: 10px; font-size: 10px; font-weight: 600; margin-left: 4px;
+    }
+    .auto-badge::before { content: "✨"; font-size: 10px; }
+
+    @keyframes pulsing { 0%{transform:scale(1);box-shadow:0 0 0 0 rgba(0,0,0,0.4);}70%{transform:scale(1.02);box-shadow:0 0 0 10px rgba(0,0,0,0);}100%{transform:scale(1);box-shadow:0 0 0 0 rgba(0,0,0,0);} }
+    .pulse-btn { animation: pulsing 1.5s infinite; opacity: 0.8; cursor: wait !important; }
+  </style>
+</head>
+<body>
+
+  <!-- Loader -->
+  <div id="globalLoader">
+    <div class="spinner spinner-dark" style="width:30px;height:30px;border-width:4px;"></div>
+    <div id="loaderText" style="margin-top:12px;font-weight:600;color:var(--primary);">Initializing...</div>
+  </div>
+
+  <!-- Header -->
+  <div class="header">
+    <div class="header-title">🎵 TikTok Insights</div>
+    <div class="header-sub" id="header-status">Loading...</div>
+  </div>
+
+  <!-- 3-Tab Navigation -->
+  <div class="nav-pills">
+    <button class="pill-btn active" onclick="switchTab('tab-dashboard', event)">
+      <span class="pill-icon">📋</span>Dashboard
+    </button>
+    <button class="pill-btn" onclick="switchTab('tab-fetch', event)">
+      <span class="pill-icon">📥</span>Fetch Data
+    </button>
+    <button class="pill-btn" onclick="switchTab('tab-autosync', event)">
+      <span class="pill-icon">⚙️</span>Auto-Sync
+    </button>
+  </div>
+
+  <div class="content-area">
+
+    <!-- ===================== TAB 1: DASHBOARD ===================== -->
+    <div class="tab-content active" id="tab-dashboard">
+      <div class="section">
+        <div class="section-title">⚡ Quick Status</div>
+        <div class="config-row">
+          <span class="config-key">Schedule</span>
+          <span class="config-val" id="dash-schedule-text">-</span>
+        </div>
+      </div>
+      <div class="section">
+        <div class="section-title">🔄 Data Sources</div>
+        
+        <!-- Bulk Action Bar -->
+        <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px; background:#f8f9fa; padding:10px; border-radius:6px; border:1px solid #e2e8f0;">
+          <div style="display:flex; gap:8px; width:100%;">
+            <button class="btn btn-secondary btn-sm" style="flex:1; padding:0 8px; font-size:11px; justify-content:center;" onclick="dashSelectAll()">☑️ Select All</button>
+            <button class="btn btn-secondary btn-sm" style="flex:1; padding:0 8px; font-size:11px; justify-content:center;" onclick="dashDeselectAll()">🔲 Deselect All</button>
+          </div>
+          <button class="btn btn-danger btn-sm" style="width:100%; padding:4px 12px; font-size:11px; justify-content:center;" onclick="dashStopSelected()">🗑️ Stop Selected Syncs</button>
+        </div>
+
+        <div id="dash-container">
+          <div class="empty-state"><span class="emoji">📭</span>No data sources configured yet.<br>Use the <b>Fetch Data</b> tab to import data first.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================== TAB 2: FETCH DATA ===================== -->
+    <div class="tab-content" id="tab-fetch">
+
+      <div class="info-box">
+        ℹ️ <strong>TikTok Insights Fetcher</strong><br>
+        Select the modules you want to fetch. Each module will be imported into its target sheet.<br><br>
+        💡 <strong>Note:</strong> Profile Insights use the Date Range below (Max 60 days). Post and Benchmark return lifetime data automatically.
+      </div>
+
+      <div class="warning-box">
+        ⚠️ <strong>Data Latency:</strong> TikTok data has 24-48 hour delay.<br>
+        <strong>Max end date: T-3</strong> to ensure data completeness.
+      </div>
+
+      <!-- Global Settings -->
+      <div class="section" id="sec-daterange">
+        <div class="section-title">📅 Global Settings (For Profile Insights)</div>
+        <div style="display:flex; gap:8px;">
+          <div style="flex:1;min-width:0;"><label>Start Date <span class="required">*</span></label><input type="date" id="startDate" style="max-width:100%;"></div>
+          <div style="flex:1;min-width:0;"><label>End Date <span class="required">*</span></label><input type="date" id="endDate" style="max-width:100%;"></div>
+        </div>
+      </div>
+
+      <!-- Module 1: Profile Insights -->
+      <div class="section">
+        <div class="section-title" style="justify-content:space-between;border-bottom:none;padding-bottom:0px;margin-bottom:6px;">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text-main);font-size:13px;margin:0;">
+            <input type="checkbox" id="chk_profile_insights" checked onchange="toggleModuleInput('profile_insights')"> 👤 Profile Daily Insights
+          </label>
+        </div>
+        <div id="wrapper_profile_insights" style="margin-left:22px;margin-top:8px;">
+          <label>Target Sheet Name <span class="required">*</span></label>
+          <input type="text" id="target_profile_insights" value="profile_data" required>
+        </div>
+      </div>
+
+      <!-- Module 2: Post Data -->
+      <div class="section">
+        <div class="section-title" style="justify-content:space-between;border-bottom:none;padding-bottom:0px;margin-bottom:6px;">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text-main);font-size:13px;margin:0;">
+            <input type="checkbox" id="chk_post_data" checked onchange="toggleModuleInput('post_data')"> 🎬 Post Performance (All Videos)
+          </label>
+        </div>
+        <div id="wrapper_post_data" style="margin-left:22px;margin-top:8px;">
+          <label>Target Sheet Name <span class="required">*</span></label>
+          <input type="text" id="target_post_data" value="post_data" required>
+        </div>
+      </div>
+
+      <!-- Module 3: Benchmark Data -->
+      <div class="section">
+        <div class="section-title" style="justify-content:space-between;border-bottom:none;padding-bottom:0px;margin-bottom:6px;">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text-main);font-size:13px;margin:0;">
+            <input type="checkbox" id="chk_benchmark_data" onchange="toggleModuleInput('benchmark_data')"> 📊 Business Category Benchmarks
+          </label>
+        </div>
+        <div id="wrapper_benchmark_data" class="hidden" style="margin-left:22px;margin-top:8px;">
+          <label>Target Sheet Name <span class="required">*</span></label>
+          <input type="text" id="target_benchmark_data" value="benchmark_data" required>
+        </div>
+      </div>
+
+      <!-- Submit -->
+      <button class="btn btn-gradient" id="submitBtn" onclick="submitMultipleReports()">🚀 Fetch Selected Data</button>
+
+      <!-- Loading -->
+      <div id="loading" class="hidden" style="text-align:center;padding:20px;">
+        <div class="spinner spinner-dark" style="width:40px;height:40px;border-width:3px;margin:0 auto 12px;"></div>
+        <div id="loadingText" style="font-weight:600;color:var(--primary);">Fetching data from TikTok API...</div>
+        <div style="font-size:11px;color:#5f6368;margin-top:8px;">This may take a few minutes (DO NOT CLOSE)</div>
+      </div>
+
+      <div id="result"></div>
+    </div>
+
+    <!-- ===================== TAB 3: AUTO-SYNC ===================== -->
+    <div class="tab-content" id="tab-autosync">
+
+      <div class="section">
+        <div class="section-title">⚙️ Auto-Sync Configuration</div>
+        <div class="info-box">Toggle auto-sync ON/OFF for each sheet. Profile Insights use <strong>Incremental T-3</strong> strategy. Post & Benchmark use <strong>Full Refresh</strong>.</div>
+
+        <div id="as-modules-container">
+          <div class="empty-state"><span class="emoji">📋</span>No sheets configured yet.<br>Import data via <b>Fetch Data</b> tab first.</div>
+        </div>
+      </div>
+
+      <!-- Schedule -->
+      <div class="section">
+        <div class="section-title">⏰ Trigger Schedule</div>
+        <label>How often should auto-sync run?</label>
+        <div style="display:flex; gap:8px;">
+          <select id="sel-frequency" style="margin-bottom:0;">
+            <option value="0">Disabled</option>
+            <option value="1">Every 1 Hour</option>
+            <option value="4">Every 4 Hours</option>
+            <option value="12">Every 12 Hours</option>
+            <option value="24">Daily (1 AM)</option>
+          </select>
+          <button class="btn btn-primary btn-sm" style="width:auto;padding:0 20px;" onclick="applySchedule()">Apply</button>
+        </div>
+      </div>
+
+      <!-- Run Manual Refresh -->
+      <div class="section">
+        <div class="section-title">🏃 Manual Trigger</div>
+        <label>Select a sheet to refresh now:</label>
+        <select id="manualRefreshSheet" style="margin-bottom:8px;">
+          <option value="">-- Select Sheet --</option>
+        </select>
+        <button class="btn btn-secondary" id="manualRunBtn" onclick="runManualRefresh()">🏃 Run Trigger Now</button>
+      </div>
+
+      <div id="sys-msg-autosync" class="hidden status-msg"></div>
+    </div>
+
+  </div>
+
+<script>
+  let reportConfigs = {};
+
+  // ===== INIT =====
+  window.onload = () => {
+    // Set default dates
+    const today = new Date();
+    const thirtyDaysAgo = new Date(today);
+    thirtyDaysAgo.setDate(today.getDate() - 30);
+    const maxEndDate = new Date(today);
+    maxEndDate.setDate(today.getDate() - 3);
+    document.getElementById('endDate').valueAsDate = maxEndDate;
+    document.getElementById('startDate').valueAsDate = thirtyDaysAgo;
+
+    // Load report configs
+    google.script.run
+      .withSuccessHandler(configs => { reportConfigs = configs; })
+      .getReportConfigs();
+
+    // Load dashboard
+    loadDashboardData();
+
+    // Update header
+    document.getElementById('header-status').textContent = 'Ready';
+    hideLoader();
+  };
+
+  // ===== TAB SWITCHING =====
+  function switchTab(tabId, evt) {
+    document.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    if (evt && evt.currentTarget) {
+      evt.currentTarget.classList.add('active');
+    } else {
+      document.querySelectorAll('.pill-btn').forEach(b => {
+        if (b.getAttribute('onclick') && b.getAttribute('onclick').indexOf(tabId) !== -1) b.classList.add('active');
+      });
+    }
+    document.getElementById(tabId).classList.add('active');
+    if (tabId === 'tab-dashboard') loadDashboardData();
+    if (tabId === 'tab-autosync') loadAutoSyncModules();
+  }
+
+  // ===== DASHBOARD =====
+  function loadDashboardData() {
+    const container = document.getElementById('dash-container');
+    container.innerHTML = '<div style="text-align:center;padding:20px;"><div class="spinner spinner-dark" style="margin:0 auto;width:24px;height:24px;"></div></div>';
+
+    google.script.run.withSuccessHandler(data => {
+      document.getElementById('dash-schedule-text').textContent = data.scheduleText || 'Disabled';
+
+      if (!data.reports || data.reports.length === 0) {
+        container.innerHTML = '<div class="empty-state"><span class="emoji">📭</span>No data sources configured.<br>Use <b>Fetch Data</b> tab to start.</div>';
+        return;
+      }
+
+      let html = '';
+      data.reports.forEach(rp => {
+        html += '<div class="accordion">';
+        html += '<div class="accordion-header" onclick="toggleAccordion(this)">📊 ' + rp.label + ' <span class="accordion-arrow">▶</span></div>';
+        html += '<div class="accordion-body">';
+
+        if (rp.sheets) {
+          rp.sheets.forEach(s => {
+            const syncClass = s.autoSync ? 'sync-on' : 'sync-off';
+            const badgeClass = s.autoSync ? 'badge-on' : 'badge-off';
+            const badgeText = s.autoSync ? 'AUTO' : 'MANUAL';
+            const chkVal = rp.reportType + '|' + s.sheetName; // Value combining both
+            
+            html += '<div class="sheet-card ' + syncClass + '">';
+            html += '<div class="sheet-card-title">';
+            html += '<div style="display:flex; align-items:center; gap:8px;">';
+            html += '<input type="checkbox" class="dash-sheet-chk" value="' + chkVal + '">';
+            html += '<span>' + s.sheetName + '</span>';
+            html += '</div>';
+            html += '<span class="badge ' + badgeClass + '">' + badgeText + '</span>';
+            html += '</div>';
+            
+            html += '<div class="dash-row"><span class="dash-label">Strategy:</span><span class="dash-value">' + s.strategy + '</span></div>';
+            html += '<div class="dash-row"><span class="dash-label">Next Sync:</span><span class="dash-value">' + s.nextSyncStart + ' → ' + s.nextSyncEnd + '</span></div>';
+            html += '<div class="dash-row"><span class="dash-label">Last Manual:</span><span class="dash-value">' + (s.lastManual || 'Never') + '</span></div>';
+            html += '<div class="dash-row"><span class="dash-label">Last Auto:</span><span class="dash-value">' + (s.lastAuto || 'Never') + '</span></div>';
+            
+            if (s.nextFullFetch) {
+                html += '<div class="dash-row"><span class="dash-label">Next Monthly Full:</span><span class="dash-value" style="color:var(--primary);font-weight:600;">' + s.nextFullFetch + '</span></div>';
+            }
+            
+            html += '</div>';
+          });
+        }
+
+        html += '</div></div>';
+      });
+
+      container.innerHTML = html;
+    }).withFailureHandler(err => {
+      container.innerHTML = '<div class="error-box">❌ Failed to load dashboard: ' + (err.message || err) + '</div>';
+    }).getTikTokDashboardData();
+  }
+
+  // ===== DASHBOARD BULK ACTIONS =====
+  function dashSelectAll() {
+    document.querySelectorAll('.dash-sheet-chk').forEach(chk => {
+       // Only select if it is visible (accordion open/closed doesn't matter, but good to check)
+       chk.checked = true;
+    });
+  }
+
+  function dashDeselectAll() {
+    document.querySelectorAll('.dash-sheet-chk').forEach(chk => chk.checked = false);
+  }
+
+  function dashStopSelected() {
+    const checked = Array.from(document.querySelectorAll('.dash-sheet-chk:checked')).map(chk => chk.value);
+    
+    if (checked.length === 0) {
+       showError("⚠️ Please select at least one sheet card first.");
+       return;
+    }
+    
+    if (!confirm(`Are you sure you want to STOP auto-sync for ${checked.length} selected module(s)?`)) {
+       return;
+    }
+    
+    showLoader("Stopping selected syncs...");
+    google.script.run.withSuccessHandler(res => {
+       hideLoader();
+       showMsg('autosync', "✅ Successfully stopped " + res.count + " auto-sync module(s).", true);
+       loadDashboardData(); // reload
+       loadAutoSyncModules(); // reload tab 3
+    }).withFailureHandler(err => {
+       hideLoader();
+       showError("❌ Error: " + (err.message || err));
+    }).bulkStopTikTokSync(checked);
+  }
+
+  // ===== AUTO-SYNC TAB =====
+  function loadAutoSyncModules() {
+    const container = document.getElementById('as-modules-container');
+    container.innerHTML = '<div style="text-align:center;padding:15px;"><div class="spinner spinner-dark" style="margin:0 auto;width:24px;height:24px;"></div></div>';
+
+    // Also load sheets for manual refresh dropdown
+    google.script.run.withSuccessHandler(sheets => {
+      const sel = document.getElementById('manualRefreshSheet');
+      sel.innerHTML = '<option value="">-- Select Sheet --</option>';
+      sheets.forEach(name => { sel.innerHTML += '<option value="' + name + '">' + name + '</option>'; });
+    }).getAvailableSheets();
+
+    google.script.run.withSuccessHandler(data => {
+      if (!data.modules || data.modules.length === 0) {
+        container.innerHTML = '<div class="empty-state"><span class="emoji">📭</span>No sheets configured yet.<br>Use <b>Fetch Data</b> tab first.</div>';
+        return;
+      }
+
+      let html = '';
+      data.modules.forEach(mod => {
+        html += '<div class="accordion">';
+        html += '<div class="accordion-header open" onclick="toggleAccordion(this)">📊 ' + mod.label + ' <span class="badge badge-info" style="margin-left:auto;margin-right:8px;">' + mod.sheets.length + ' sheet(s)</span><span class="accordion-arrow">▶</span></div>';
+        html += '<div class="accordion-body" style="display:block;">';
+
+        mod.sheets.forEach(s => {
+          const checked = s.autoSync ? 'checked' : '';
+          html += '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 4px;border-bottom:1px solid #f1f5f9;">';
+          html += '<div><div style="font-weight:600;font-size:12px;">' + s.sheetName + '</div><div style="font-size:11px;color:var(--text-muted);">Strategy: ' + s.strategy + '</div></div>';
+          html += '<label class="toggle"><input type="checkbox" ' + checked + ' onchange="onToggleSync(\'' + mod.reportType + '\',\'' + s.sheetName + '\', this.checked)"><span class="toggle-slider"></span></label>';
+          html += '</div>';
+        });
+
+        html += '</div></div>';
+      });
+
+      container.innerHTML = html;
+    }).withFailureHandler(err => {
+      container.innerHTML = '<div class="error-box">❌ ' + (err.message || err) + '</div>';
+    }).getTikTokAutoSyncConfig();
+  }
+
+  function onToggleSync(reportType, sheetName, enabled) {
+    google.script.run.toggleTikTokAutoSyncFromUI(reportType, sheetName, enabled);
+  }
+
+  function applySchedule() {
+    const freq = document.getElementById('sel-frequency').value;
+    showLoader("Updating Schedule...");
+    google.script.run.withSuccessHandler(res => {
+      hideLoader();
+      showMsg('autosync', res, true);
+      loadDashboardData();
+    }).withFailureHandler(err => {
+      hideLoader();
+      showMsg('autosync', err.message || err, false);
+    }).updateTikTokSchedule(freq);
+  }
+
+  function runManualRefresh() {
+    const sheetName = document.getElementById('manualRefreshSheet').value;
+    if (!sheetName) { showMsg('autosync', '⚠️ Please select a sheet', false); return; }
+    if (!confirm('Run smart incremental refresh for "' + sheetName + '" now?')) return;
+
+    const btn = document.getElementById('manualRunBtn');
+    btn.disabled = true; btn.classList.add('pulse-btn'); btn.innerHTML = '⏳ Running...';
+
+    google.script.run.withSuccessHandler(res => {
+      btn.disabled = false; btn.classList.remove('pulse-btn'); btn.innerHTML = '🏃 Run Trigger Now';
+      showMsg('autosync', res.success ? ('✅ ' + res.message) : ('❌ ' + res.message), res.success);
+      loadDashboardData();
+    }).withFailureHandler(err => {
+      btn.disabled = false; btn.classList.remove('pulse-btn'); btn.innerHTML = '🏃 Run Trigger Now';
+      showMsg('autosync', '❌ ' + (err.message || err), false);
+    }).runManualRefreshFromSidebar({ sheetName: sheetName });
+  }
+
+  // ===== FETCH DATA (MULTI-MODULE) =====
+  function toggleModuleInput(reportType) {
+    const isChecked = document.getElementById('chk_' + reportType).checked;
+    const wrapper = document.getElementById('wrapper_' + reportType);
+    if (isChecked) {
+      wrapper.classList.remove('hidden');
+    } else {
+      wrapper.classList.add('hidden');
+    }
+  }
+
+  function submitMultipleReports() {
+    // Collect selected modules
+    const modulesToFetch = [];
+    const availableModules = ['profile_insights', 'post_data', 'benchmark_data'];
+    
+    availableModules.forEach(mod => {
+      const isChecked = document.getElementById('chk_' + mod).checked;
+      if (isChecked) {
+        modulesToFetch.push({
+          reportType: mod,
+          sheetName: document.getElementById('target_' + mod).value.trim()
+        });
+      }
+    });
+
+    if (modulesToFetch.length === 0) {
+      showError('⚠️ Please select at least one module to fetch.');
+      return;
+    }
+
+    // Validate sheet names
+    for (let i=0; i<modulesToFetch.length; i++) {
+        if (!modulesToFetch[i].sheetName) {
+            showError(`⚠️ Please enter a target sheet name for ${modulesToFetch[i].reportType}`);
+            return;
+        }
+    }
+
+    const startDate = document.getElementById('startDate').value;
+    const endDate = document.getElementById('endDate').value;
+    
+    // Validate Date for Profile Insights
+    const hasProfile = modulesToFetch.some(m => m.reportType === 'profile_insights');
+    if (hasProfile) {
+        if (!startDate || !endDate) {
+            showError('⚠️ Start Date and End Date are required for Profile Insights.');
+            return;
+        }
+        const maxEnd = new Date(); maxEnd.setDate(maxEnd.getDate() - 3);
+        if (new Date(endDate) > maxEnd) {
+            showError('⚠️ End date cannot exceed ' + maxEnd.toISOString().split('T')[0] + ' (T-3). TikTok data has 24-48 hour latency.');
+            return;
+        }
+    }
+
+    // UI State Start
+    document.getElementById('submitBtn').disabled = true;
+    document.getElementById('loading').classList.remove('hidden');
+    document.getElementById('result').innerHTML = '';
+    
+    // Start recursive queue
+    fetchQueue(modulesToFetch, 0, startDate, endDate, []);
+  }
+
+  function fetchQueue(queue, index, startDate, endDate, results) {
+    if (index >= queue.length) {
+       // All done
+       document.getElementById('submitBtn').disabled = false;
+       document.getElementById('loading').classList.add('hidden');
+       
+       let finalHtml = '<div class="success-box">✅ <strong>All Selected Modules Processed!</strong><br><ul style="margin-left:15px;margin-top:5px;font-size:11px;">';
+       results.forEach(res => {
+           finalHtml += `<li style="margin-bottom:4px;"><b>${res.reportType}</b>: ${res.success ? '<span style="color:var(--success)">✅ Success</span> ('+res.sheetName+')' : '<span style="color:var(--danger)">❌ Failed</span>: ' + res.message}</li>`;
+       });
+       finalHtml += '</ul></div>';
+       document.getElementById('result').innerHTML = finalHtml;
+       
+       // Reload dashboard and auto-sync to reflect new data sources
+       loadDashboardData();
+       loadAutoSyncModules();
+       return;
+    }
+
+    const currentTask = queue[index];
+    const config = reportConfigs[currentTask.reportType];
+    
+    document.getElementById('loadingText').textContent = `Fetching ${currentTask.reportType}... (${index + 1}/${queue.length})`;
+    
+    // Prepare params: Auto grab all metrics and first dimension
+    const metrics = config.metrics.map(m => m.value); 
+    const dimension = config.dimensions && config.dimensions.length > 0 ? config.dimensions[0].value : '';
+    
+    const params = {
+       reportType: currentTask.reportType,
+       sheetName: currentTask.sheetName,
+       dimension: dimension,
+       metrics: metrics,
+       filters: {}
+    };
+
+    if (!config.noDateRange) {
+        params.startDate = startDate;
+        params.endDate = endDate;
+    }
+
+    google.script.run
+       .withSuccessHandler(response => {
+           results.push({
+               reportType: currentTask.reportType,
+               sheetName: currentTask.sheetName,
+               success: response.success,
+               message: response.message
+           });
+           fetchQueue(queue, index + 1, startDate, endDate, results);
+       })
+       .withFailureHandler(error => {
+           results.push({
+               reportType: currentTask.reportType,
+               sheetName: currentTask.sheetName,
+               success: false,
+               message: (error.message || error)
+           });
+           fetchQueue(queue, index + 1, startDate, endDate, results);
+       })
+       .fetchBusinessDataFromSidebar(params);
+  }
+
+  function showError(message) {
+    document.getElementById('result').innerHTML = '<div class="error-box">⚠️ ' + message + '</div>';
+  }
+
+  // ===== ACCORDION =====
+  function toggleAccordion(el) {
+    el.classList.toggle('open');
+    const body = el.nextElementSibling;
+    body.style.display = el.classList.contains('open') ? 'block' : 'none';
+  }
+
+  // ===== HELPERS =====
+  function showLoader(txt) { document.getElementById('loaderText').textContent = txt; document.getElementById('globalLoader').classList.remove('hidden'); }
+  function hideLoader() { document.getElementById('globalLoader').classList.add('hidden'); }
+  function showMsg(tab, txt, success) {
+    const el = document.getElementById('sys-msg-' + tab);
+    if (!el) return;
+    el.textContent = txt; el.className = 'status-msg ' + (success ? 'status-success' : 'status-error');
+    el.classList.remove('hidden');
+  }
+</script>
+</body>
+</html>

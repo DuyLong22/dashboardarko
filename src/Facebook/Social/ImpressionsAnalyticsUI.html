@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <base target="_top">
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            padding: 20px;
+            color: #333;
+            background-color: #f9f9f9;
+        }
+
+        .container {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .header {
+            border-bottom: 2px solid #9C27B0;
+            padding-bottom: 10px;
+            margin-bottom: 10px;
+        }
+
+        h2 {
+            margin: 0;
+            color: #9C27B0;
+            font-size: 1.4em;
+        }
+
+        p {
+            font-size: 0.9em;
+            line-height: 1.4;
+            margin: 5px 0;
+        }
+
+        .button-group {
+            display: flex;
+            justify-content: center;
+            margin-top: 10px;
+        }
+
+        button {
+            background-color: #9C27B0;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background-color 0.3s;
+            width: 100%;
+            font-size: 1em;
+        }
+
+        button:hover {
+            background-color: #7B1FA2;
+        }
+
+        button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+
+        .status {
+            margin-top: 15px;
+            padding: 10px;
+            border-radius: 4px;
+            font-size: 0.85em;
+            text-align: center;
+            display: none;
+        }
+
+        .status.success {
+            display: block;
+            background-color: #e8f5e9;
+            color: #2e7d32;
+            border: 1px solid #c8e6c9;
+        }
+
+        .status.error {
+            display: block;
+            background-color: #ffebee;
+            color: #c62828;
+            border: 1px solid #ffcdd2;
+        }
+
+        .info-box {
+            background-color: #e1f5fe;
+            border-left: 4px solid #03a9f4;
+            padding: 10px;
+            font-size: 0.8em;
+        }
+
+        .loader {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #9C27B0;
+            border-radius: 50%;
+            width: 16px;
+            height: 16px;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+            vertical-align: middle;
+            margin-right: 8px;
+        }
+
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <div class="header">
+            <h2>Impressions Analytics</h2>
+        </div>
+
+        <p>Tính năng này giúp unpivot dữ liệu Impressions từ <strong>Page_Daily_Metrics</strong> sang dạng <strong>Long
+                Format</strong> (paid vs organic) để dễ dàng visualize trên Looker Studio.</p>
+
+        <div class="info-box">
+            <strong>💡 Tự động cập nhật:</strong><br>
+            Tính năng này đã được tích hợp vào luồng <strong>Auto Sync</strong> chính. Khi bạn đặt lịch cập nhật tự động
+            trong menu, bảng analytics này cũng sẽ tự động được làm mới.
+        </div>
+
+        <div class="button-group">
+            <button id="refreshBtn" onclick="refreshData()">
+                <span id="btnText">Làm mới dữ liệu ngay (Refresh Now)</span>
+            </button>
+        </div>
+
+        <div id="statusBox" class="status"></div>
+    </div>
+
+    <script>
+        function refreshData() {
+            const btn = document.getElementById('refreshBtn');
+            const btnText = document.getElementById('btnText');
+            const statusBox = document.getElementById('statusBox');
+
+            btn.disabled = true;
+            btnText.innerHTML = '<span class="loader"></span> Đang xử lý...';
+            statusBox.className = 'status';
+            statusBox.style.display = 'none';
+
+            google.script.run
+                .withSuccessHandler(function (result) {
+                    btn.disabled = false;
+                    btnText.innerText = 'Làm mới dữ liệu ngay (Refresh Now)';
+
+                    if (result.success) {
+                        statusBox.innerText = '✅ Cập nhật thành công! Kiểm tra sheet "Page_posts_impressions_analytics"';
+                        statusBox.className = 'status success';
+                    } else {
+                        statusBox.innerText = '❌ Lỗi: ' + result.error;
+                        statusBox.className = 'status error';
+                    }
+                })
+                .withFailureHandler(function (err) {
+                    btn.disabled = false;
+                    btnText.innerText = 'Làm mới dữ liệu ngay (Refresh Now)';
+                    statusBox.innerText = '❌ Lỗi hệ thống: ' + err;
+                    statusBox.className = 'status error';
+                })
+                .runManualImpressionsAnalytics();
+        }
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,3470 @@
+<!-- JavaScript.html -->
+<script>
+  // ==========================================
+  // TIKTOK INSIGHTS DASHBOARD - FRONTEND LOGIC
+  // ==========================================
+
+  // Register ChartDataLabels plugin
+  if (typeof ChartDataLabels !== 'undefined') {
+    Chart.register(ChartDataLabels);
+    console.log('[PLUGIN] Datalabels registered ✅');
+  }
+
+  // --- GLOBAL STATE ---
+  window.appState = {
+    // ACTIVE FILTERS (Points to current tab's filters)
+    filters: {
+      startDate: null,
+      endDate: null,
+      caption: 'All'
+    },
+    // Independent filters for each tab
+    tabFilters: {
+      overview: { startDate: null, endDate: null, caption: 'All' },
+      content: { startDate: null, endDate: null, caption: 'All' },
+      benchmarks: { startDate: null, endDate: null, caption: 'All' }
+    },
+    currentView: 'overview',
+    rawData: null,
+    dashboardData: null,
+    // Performance optimization: Client-side filtering cache
+    rawDataCache: null,        // Complete unfiltered dataset from server
+    lastServerFetch: null,     // Timestamp of last server call
+    availableDateRange: {
+      min: null,
+      max: null,
+      rawMin: null, // Original Date objects
+      rawMax: null
+    },
+    // Top Videos for different tables (for sorting)
+    videoDatasets: {
+      contentReport: [],
+      overviewTopViews: [],
+      overviewTopEng: []
+    },
+    // Drill down states for analytical charts
+    drillLevels: {
+      followerProfile: 'month',
+      viewsReach: 'month',
+      audienceActivityLine: 'month'
+    }
+  };
+
+  const COUNTRY_NAME_MAP = {
+    'vn': 'Vietnam',
+    'us': 'United States',
+    'kh': 'Cambodia',
+    'th': 'Thailand',
+    'la': 'Laos',
+    'my': 'Malaysia',
+    'id': 'Indonesia',
+    'ph': 'Philippines',
+    'sg': 'Singapore',
+    'jp': 'Japan',
+    'kr': 'South Korea',
+    'cn': 'China',
+    'ru': 'Russia',
+    'gb': 'United Kingdom',
+    'fr': 'France',
+    'de': 'Germany',
+    'it': 'Italy',
+    'es': 'Spain',
+    'ca': 'Canada',
+    'au': 'Australia',
+    'br': 'Brazil',
+    'in': 'India',
+    'tr': 'Turkey',
+    'sa': 'Saudi Arabia',
+    'ae': 'United Arab Emirates',
+    'tw': 'Taiwan',
+    'hk': 'Hong Kong'
+  };
+
+  function getFullCountryName(code) {
+    if (!code) return 'Unknown';
+    const cleanCode = String(code).toLowerCase().trim();
+    return COUNTRY_NAME_MAP[cleanCode] || code;
+  }
+
+  let chartInstances = {};
+
+  // --- INITIALIZATION ---
+  document.addEventListener('DOMContentLoaded', function () {
+    initDashboard();
+  });
+
+  function switchView(viewName) {
+    const previousView = window.appState.currentView;
+    if (previousView === viewName) return;
+
+    // 1. UPDATE STATE POINTER
+    window.appState.currentView = viewName;
+    window.appState.filters = window.appState.tabFilters[viewName];
+
+    // 2. UI NAVIGATION SYNC
+    document.querySelectorAll('.nav-link').forEach(link => {
+      link.classList.remove('active');
+      if (link.getAttribute('onclick').includes(viewName)) {
+        link.classList.add('active');
+      }
+    });
+
+    document.querySelectorAll('.view-section').forEach(section => {
+      if (section.id === 'view-' + viewName) {
+        section.classList.add('active');
+        section.classList.remove('hidden');
+      } else {
+        section.classList.remove('active');
+        section.classList.add('hidden');
+      }
+    });
+
+    // Toggle Caption Filter (only for Content view)
+    const captionFilter = document.querySelector('.caption-filter-group');
+    if (captionFilter) {
+      if (viewName === 'content') {
+        captionFilter.classList.remove('hidden');
+      } else {
+        captionFilter.classList.add('hidden');
+      }
+    }
+
+    // 3. RESTORE UI FILTER VALUES FOR THIS TAB
+    const currentFilters = window.appState.tabFilters[viewName];
+
+    // Update Caption UI
+    const selectedCaption = document.getElementById('selectedCaption');
+    if (selectedCaption) selectedCaption.value = currentFilters.caption || 'All';
+    const selectedCaptionLabel = document.getElementById('selectedCaptionLabel');
+    if (selectedCaptionLabel) selectedCaptionLabel.textContent = (Array.isArray(currentFilters.caption) ? (currentFilters.caption.length === 1 ? currentFilters.caption[0] : currentFilters.caption.length + ' selected') : currentFilters.caption) || 'All Captions';
+
+    const optionsList = document.getElementById('captionOptionsList');
+    if (optionsList) {
+      optionsList.querySelectorAll('.select-option').forEach(opt => {
+        const val = opt.getAttribute('data-value');
+        const isSelected = Array.isArray(currentFilters.caption) ? currentFilters.caption.includes(val) : currentFilters.caption === val;
+        if (isSelected) opt.classList.add('active');
+        else opt.classList.remove('active');
+      });
+    }
+
+    // 4. RE-CONFIGURE FLATPICKR DATE CONSTRAINTS
+    if (flatpickrInstance) {
+      const instance = Array.isArray(flatpickrInstance) ? flatpickrInstance[0] : flatpickrInstance;
+
+      if (viewName === 'overview') {
+        // OVERVIEW: Strictly limit to available data range
+        const dataRange = window.appState.availableDateRange;
+        instance.set('minDate', dataRange.rawMin || null);
+        instance.set('maxDate', dataRange.rawMax || null);
+        console.log('[FILTER] Overview Tab: Date Range constrained to data boundaries');
+      } else {
+        // CONTENT: No limits
+        instance.set('minDate', null);
+        instance.set('maxDate', null);
+        console.log('[FILTER] Content Tab: Date Range unrestricted');
+      }
+
+      // Restore saved dates into picker
+      if (currentFilters.startDate && currentFilters.endDate) {
+        instance.setDate([currentFilters.startDate, currentFilters.endDate], false);
+        updateDateRangeDisplay(instance.selectedDates);
+      } else {
+        instance.clear();
+        updateDateRangeDisplay([]);
+      }
+    }
+
+    // 5. AUTO-APPLY FILTERS ON VIEW SWITCH
+    // This ensures chart views are correct for the tab
+    if (viewName !== 'benchmarks') {
+      loadDashboardData();
+    } else {
+      // For benchmarks, just ensure charts are correctly sized/rendered
+      if (benchmarkDataCache.length > 0) {
+        renderBenchmarkCharts(benchmarkDataCache);
+      }
+    }
+  }
+
+  async function initDashboard() {
+    try {
+      console.log('[INIT] Starting dashboard initialization...');
+      showLoading(true);
+
+      // Fetch everything at once (Ultra Optimized)
+      return new Promise((resolve, reject) => {
+        google.script.run
+          .withSuccessHandler(function (jsonString) {
+            try {
+              const result = typeof jsonString === 'string' ? JSON.parse(jsonString) : jsonString;
+
+              if (result.status === 'success') {
+                console.log('[INIT] Ultra combined state received');
+
+                // 1. Initialize filters & UI components
+                initializeDateRangePicker(result.filterOptions);
+                initCaptionFilter(result.filterOptions.captions);
+
+                // 2. Store and Render Dashboard immediately
+                window.appState.rawDataCache = result;
+                window.appState.lastServerFetch = Date.now();
+                window.appState.dashboardData = result;
+                renderDashboard(result);
+
+                // 3. Setup event listeners
+                setupEventListeners();
+
+                // 4. Initialize benchmarks from server data
+                if (window.serverBenchmarks) {
+                  initBenchmarks(window.serverBenchmarks);
+                }
+
+                showLoading(false);
+                console.log('[INIT] Dashboard initialized successfully with Ultra Combined Data! 🚀');
+                resolve(result);
+              } else {
+                throw new Error(result.message || 'Unknown error');
+              }
+            } catch (e) {
+              console.error('[INIT] Error parsing ultra state:', e);
+              showError(e.message);
+              reject(e);
+            }
+          })
+          .withFailureHandler(function (err) {
+            console.error('[INIT] Server error:', err);
+            showError(err.message);
+            reject(err);
+          })
+          .getUltraCombinedDashboardData(window.appState.filters);
+      });
+    } catch (error) {
+      console.error('[INIT] FATAL ERROR:', error);
+      showError(error.message);
+    }
+  }
+
+  let flatpickrInstance = null;
+
+  function setupEventListeners() {
+    const applyBtn = document.getElementById('applyFiltersBtn');
+    if (applyBtn) {
+      applyBtn.addEventListener('click', handleApplyFilters);
+    }
+
+    const resetBtn = document.getElementById('resetFiltersBtn');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', handleResetFilters);
+    }
+
+    const refreshBtn = document.getElementById('refreshBtn');
+    if (refreshBtn) {
+      refreshBtn.addEventListener('click', handleRefresh);
+    }
+
+    // Custom Select (Caption Filter) setup
+    const wrapper = document.getElementById('captionSelectWrapper');
+    const trigger = wrapper.querySelector('.custom-select-trigger');
+    const searchInput = document.getElementById('captionSearchInput');
+    const optionsList = document.getElementById('captionOptionsList');
+
+    if (trigger) {
+      trigger.onclick = (e) => {
+        e.stopPropagation();
+        wrapper.classList.toggle('active');
+        if (wrapper.classList.contains('active')) {
+          searchInput.focus();
+        }
+      };
+    }
+
+    // Close dropdown when clicking outside
+    document.addEventListener('click', () => {
+      if (wrapper) wrapper.classList.remove('active');
+    });
+
+    if (searchInput) {
+      searchInput.onclick = (e) => e.stopPropagation();
+      searchInput.oninput = (e) => {
+        const val = e.target.value.toLowerCase();
+        optionsList.querySelectorAll('.select-option').forEach(opt => {
+          const text = opt.textContent.toLowerCase();
+          opt.style.display = text.includes(val) ? 'block' : 'none';
+        });
+      };
+    }
+
+    // Add click listener to date range wrapper to open picker
+    const dateRangeWrapper = document.querySelector('.date-range-trigger-wrapper');
+    if (dateRangeWrapper) {
+      dateRangeWrapper.addEventListener('click', () => {
+        const input = document.getElementById('dateRangeInput');
+        if (input && input._flatpickr) {
+          input._flatpickr.open();
+        } else if (flatpickrInstance) {
+          const instance = Array.isArray(flatpickrInstance) ? flatpickrInstance[0] : flatpickrInstance;
+          if (instance && typeof instance.open === 'function') {
+            instance.open();
+          }
+        }
+      });
+    }
+  }
+
+  function initializeDateRangePicker(data) {
+    if (!data || !data.dates) return;
+
+    // Process dates for min/max
+    const dates = [...data.dates].filter(d => d && d !== 'All' && d !== '').map(d => new Date(d)).filter(d => !isNaN(d)).sort((a, b) => a - b);
+    const minDate = dates.length > 0 ? dates[0] : null;
+    const maxDate = dates.length > 0 ? dates[dates.length - 1] : null;
+
+    // Store in appState for dynamic re-configuration later
+    window.appState.availableDateRange = {
+      min: minDate ? formatDateDisplay(minDate) : null,
+      max: maxDate ? formatDateDisplay(maxDate) : null,
+      rawMin: minDate,
+      rawMax: maxDate
+    };
+
+    // Initialize individual tab filters if they are null
+    if (!window.appState.tabFilters.overview.startDate && minDate) {
+      window.appState.tabFilters.overview.startDate = formatDateDisplay(minDate);
+      window.appState.tabFilters.overview.endDate = formatDateDisplay(maxDate);
+    }
+    // Content tab filters intentionally left as null (All) by default
+
+    // Set active filters pointer to current view's filters
+    window.appState.filters = window.appState.tabFilters[window.appState.currentView];
+
+    const dateRangeInput = document.getElementById('dateRangeInput');
+    if (!dateRangeInput) return;
+
+    // Destroy existing instance if any
+    if (flatpickrInstance) {
+      const instance = Array.isArray(flatpickrInstance) ? flatpickrInstance[0] : flatpickrInstance;
+      if (instance && typeof instance.destroy === 'function') {
+        instance.destroy();
+      }
+    }
+
+    // Initialize Flatpickr with range mode and dual calendar
+    flatpickrInstance = flatpickr(dateRangeInput, {
+      mode: 'range',
+      allowSameDayRange: true,
+      dateFormat: 'Y-m-d',
+      showMonths: 2,
+      animate: true,
+      monthSelectorType: 'static',
+      minDate: window.appState.currentView === 'overview' ? minDate : null, // Apply initial constraints
+      maxDate: window.appState.currentView === 'overview' ? maxDate : null,
+      locale: {
+        firstDayOfWeek: 0,
+        weekdays: {
+          shorthand: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+          longhand: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+        },
+        months: {
+          shorthand: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+          longhand: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+        }
+      },
+      onChange: function (selectedDates, dateStr, instance) {
+        updateDateRangeDisplay(selectedDates);
+        updateHiddenInputs(selectedDates);
+        updatePickerFooter(selectedDates);
+      },
+      onOpen: function (selectedDates, dateStr, instance) {
+        const wrapper = dateRangeInput.closest('.date-range-trigger-wrapper');
+        if (wrapper) wrapper.classList.add('active');
+        injectPickerCustomUI(instance);
+      },
+      onClose: function (selectedDates, dateStr, instance) {
+        const wrapper = dateRangeInput.closest('.date-range-trigger-wrapper');
+        if (wrapper) wrapper.classList.remove('active');
+      },
+      onReady: function (selectedDates, dateStr, instance) {
+        injectPickerCustomUI(instance);
+      }
+    });
+
+    // --- CUSTOM UI INJECTION ---
+    function injectPickerCustomUI(instance) {
+      const calendar = instance.calendarContainer;
+      if (!calendar || calendar.querySelector('.flatpickr-presets-sidebar')) return;
+
+      // 1. Create Sidebar
+      const sidebar = document.createElement('div');
+      sidebar.className = 'flatpickr-presets-sidebar';
+
+      const presets = [
+        { label: 'Today', days: 0 },
+        { label: 'Yesterday', days: 1, type: 'yesterday' },
+        { label: 'Last 7 Days', days: 7 },
+        { label: 'Last 30 Days', days: 30 },
+        { label: 'This Month', type: 'thisMonth' },
+        { label: 'Last Month', type: 'lastMonth' },
+        { label: 'Custom', type: 'custom', divider: true }
+      ];
+
+      presets.forEach(p => {
+        const item = document.createElement('div');
+        item.className = 'flatpickr-preset-item';
+        if (p.divider) item.classList.add('divider');
+        item.textContent = p.label;
+        if (p.label === 'Last 30 Days') item.classList.add('active'); // Default active
+
+        item.onclick = (e) => {
+          e.stopPropagation();
+          sidebar.querySelectorAll('.flatpickr-preset-item').forEach(el => el.classList.remove('active'));
+          item.classList.add('active');
+          applyPreset(p, instance);
+        };
+        sidebar.appendChild(item);
+      });
+
+      // Wrap existing calendar inner in a main container
+      const inner = calendar.querySelector('.flatpickr-innerContainer');
+      const main = document.createElement('div');
+      main.className = 'flatpickr-calendar-main';
+      calendar.insertBefore(sidebar, inner);
+
+      // 2. Create Footer
+      const footer = document.createElement('div');
+      footer.className = 'flatpickr-calendar-footer';
+      footer.innerHTML = `
+        <div class="footer-selected-info">Selected: <strong id="fpSelectedCount">0 Days</strong></div>
+        <div class="footer-actions">
+          <button class="btn-fp-cancel">Cancel</button>
+          <button class="btn-fp-apply">Apply</button>
+        </div>
+      `;
+
+      calendar.appendChild(footer);
+
+      // Footer Actions
+      footer.querySelector('.btn-fp-cancel').onclick = () => instance.close();
+      footer.querySelector('.btn-fp-apply').onclick = () => {
+        if (instance.selectedDates.length >= 1) { // Normal range or 1-day range
+          handleApplyFilters();
+          instance.close();
+        } else {
+          showToast('Please select both start and end dates', 'warning');
+        }
+      };
+
+      updatePickerFooter(instance.selectedDates);
+    }
+
+    function applyPreset(p, instance) {
+      const today = new Date();
+      let start = new Date();
+      let end = new Date();
+
+      start.setHours(0, 0, 0, 0);
+      end.setHours(23, 59, 59, 999);
+
+      if (p.type === 'yesterday') {
+        start.setDate(today.getDate() - 1);
+        start.setHours(0, 0, 0, 0);
+        end = new Date(start);
+        end.setHours(23, 59, 59, 999);
+      } else if (p.type === 'thisMonth') {
+        start = new Date(today.getFullYear(), today.getMonth(), 1);
+        end = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+      } else if (p.type === 'lastMonth') {
+        start = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+        end = new Date(today.getFullYear(), today.getMonth(), 0);
+      } else if (p.days !== undefined) {
+        if (p.days === 0) {
+          // Today
+          start = new Date(today);
+          start.setHours(0, 0, 0, 0);
+          end = new Date(start);
+          end.setHours(23, 59, 59, 999);
+        } else {
+          start.setDate(today.getDate() - p.days + 1);
+          end = new Date(today);
+        }
+      } else if (p.type === 'custom') {
+        return;
+      }
+
+      // Ensure dates are within min/max if they exist
+      if (instance.config.minDate && start < instance.config.minDate) start = new Date(instance.config.minDate);
+      if (instance.config.maxDate && end > instance.config.maxDate) end = new Date(instance.config.maxDate);
+
+      // Programmatic range selection is more reliable with formatted strings in range mode
+      const startStr = instance.formatDate(start, 'Y-m-d');
+      const endStr = instance.formatDate(end, 'Y-m-d');
+      instance.setDate(`${startStr} to ${endStr}`, true);
+
+      // Jump to start date to show selection
+      instance.jumpToDate(start);
+
+      // Update sidebar active state (redundant but safe)
+      const sidebar = instance.calendarContainer.querySelector('.flatpickr-presets-sidebar');
+      if (sidebar) {
+        sidebar.querySelectorAll('.flatpickr-preset-item').forEach(el => {
+          if (el.textContent === p.label) el.classList.add('active');
+          else el.classList.remove('active');
+        });
+      }
+    }
+
+    function updatePickerFooter(selectedDates) {
+      const label = document.getElementById('fpSelectedCount');
+      if (!label) return;
+
+      if (selectedDates.length === 2) {
+        const diffTime = Math.abs(selectedDates[1] - selectedDates[0]);
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+        label.textContent = `${diffDays} Days`;
+      } else if (selectedDates.length === 1 && instance.config.allowSameDayRange) {
+        label.textContent = '1 Days';
+      } else {
+        label.textContent = selectedDates.length === 1 ? 'Selecting...' : '0 Days';
+      }
+    }
+  }
+
+  function updateDateRangeDisplay(selectedDates) {
+    const dateRangeInput = document.getElementById('dateRangeInput');
+    if (!dateRangeInput) return;
+
+    if (selectedDates.length === 0) {
+      dateRangeInput.value = '';
+      dateRangeInput.placeholder = 'Select date range';
+    } else if (selectedDates.length === 1) {
+      const dateStr = formatDateDisplayPretty(selectedDates[0]);
+      dateRangeInput.value = dateStr + (flatpickrInstance.config.allowSameDayRange ? '' : ' - ...');
+    } else if (selectedDates.length === 2) {
+      const startStr = formatDateDisplayPretty(selectedDates[0]);
+      const endStr = formatDateDisplayPretty(selectedDates[1]);
+
+      if (startStr === endStr) {
+        dateRangeInput.value = startStr;
+      } else if (selectedDates[0].getFullYear() === selectedDates[1].getFullYear()) {
+        const startNoYear = formatDateDisplayPretty(selectedDates[0], true);
+        dateRangeInput.value = startNoYear + ' - ' + endStr;
+      } else {
+        dateRangeInput.value = startStr + ' - ' + endStr;
+      }
+    }
+  }
+
+  function initCaptionFilter(captions) {
+    const optionsList = document.getElementById('captionOptionsList');
+    const label = document.getElementById('selectedCaptionLabel');
+    const hiddenInput = document.getElementById('selectedCaption');
+
+    if (!optionsList || !captions) return;
+
+    // Track selected captions (initialized to 'All')
+    let selected = new Set(['All']);
+
+    const updateUI = () => {
+      const selectedArray = Array.from(selected);
+
+      // Update hidden input
+      hiddenInput.value = JSON.stringify(selectedArray);
+
+      // Update label text
+      if (selected.has('All')) {
+        label.textContent = 'All Captions';
+      } else if (selected.size === 0) {
+        label.textContent = 'None selected';
+      } else if (selected.size === 1) {
+        label.textContent = selectedArray[0];
+      } else {
+        label.textContent = `${selected.size} captions selected`;
+      }
+
+      // Update visual active state
+      optionsList.querySelectorAll('.select-option').forEach(opt => {
+        const val = opt.getAttribute('data-value');
+        if (selected.has(val)) {
+          opt.classList.add('active');
+        } else {
+          opt.classList.remove('active');
+        }
+      });
+    };
+
+    // Clear and build list
+    optionsList.innerHTML = '';
+
+    // Add "All" option
+    const allOpt = document.createElement('div');
+    allOpt.className = 'select-option active';
+    allOpt.setAttribute('data-value', 'All');
+    allOpt.innerHTML = '<div class="option-checkbox"></div><span class="option-text">All Captions</span>';
+    allOpt.onclick = (e) => {
+      e.stopPropagation();
+      selected.clear();
+      selected.add('All');
+      updateUI();
+    };
+    optionsList.appendChild(allOpt);
+
+    // Add other captions
+    captions.forEach(cap => {
+      if (!cap || cap === 'All') return;
+
+      const opt = document.createElement('div');
+      opt.className = 'select-option';
+      opt.setAttribute('data-value', cap);
+      opt.innerHTML = `<div class="option-checkbox"></div><span class="option-text">${cap}</span>`;
+      opt.title = cap;
+
+      opt.onclick = (e) => {
+        e.stopPropagation();
+
+        if (selected.has('All')) {
+          selected.delete('All');
+        }
+
+        if (selected.has(cap)) {
+          selected.delete(cap);
+          if (selected.size === 0) selected.add('All');
+        } else {
+          selected.add(cap);
+        }
+
+        updateUI();
+      };
+
+      optionsList.appendChild(opt);
+    });
+
+    updateUI();
+  }
+
+  function formatDateDisplayPretty(date, omitYear = false) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const d = new Date(date);
+    const m = months[d.getMonth()];
+    const day = d.getDate();
+    const year = d.getFullYear();
+    return omitYear ? `${day} ${m}` : `${day} ${m}, ${year}`;
+  }
+
+  function formatDateDisplay(date) {
+    const d = new Date(date);
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
+  function updateHiddenInputs(selectedDates) {
+    const startDateInput = document.getElementById('startDate');
+    const endDateInput = document.getElementById('endDate');
+
+    if (selectedDates.length >= 1) {
+      if (startDateInput) startDateInput.value = formatDateDisplay(selectedDates[0]);
+      if (endDateInput) {
+        const end = (selectedDates.length >= 2) ? selectedDates[1] : selectedDates[0];
+        endDateInput.value = formatDateDisplay(end);
+      }
+    } else {
+      if (startDateInput) startDateInput.value = '';
+      if (endDateInput) endDateInput.value = '';
+    }
+  }
+
+  // Debounce timer for filter changes (Performance Optimization)
+  let filterDebounceTimer = null;
+
+  function handleApplyFilters() {
+    // Clear previous debounce timer
+    if (filterDebounceTimer) {
+      clearTimeout(filterDebounceTimer);
+    }
+
+    // Get dates from Flatpickr instance
+    let startDate = null;
+    let endDate = null;
+
+    if (flatpickrInstance && flatpickrInstance.selectedDates) {
+      const selectedDates = flatpickrInstance.selectedDates;
+      if (selectedDates.length >= 1) {
+        startDate = formatDateDisplay(selectedDates[0]);
+        const end = (selectedDates.length >= 2) ? selectedDates[1] : selectedDates[0];
+        endDate = formatDateDisplay(end);
+      }
+    }
+
+    // Fallback to hidden inputs if Flatpickr not available
+    if (!startDate) {
+      const startDateInput = document.getElementById('startDate');
+      startDate = startDateInput ? startDateInput.value : null;
+    }
+    if (!endDate) {
+      const endDateInput = document.getElementById('endDate');
+      endDate = endDateInput ? endDateInput.value : null;
+    }
+
+    // Validate date range
+    if (startDate && endDate && startDate > endDate) {
+      showToast('Start date must be before or equal to end date', 'error');
+      return;
+    }
+
+    // Update filter state
+    window.appState.filters.startDate = startDate || null;
+    window.appState.filters.endDate = endDate || null;
+
+    const selectedCaptionInput = document.getElementById('selectedCaption');
+    let captionVal = selectedCaptionInput ? selectedCaptionInput.value : '["All"]';
+
+    try {
+      window.appState.filters.caption = JSON.parse(captionVal);
+    } catch (e) {
+      window.appState.filters.caption = captionVal === 'All' ? ["All"] : [captionVal];
+    }
+
+    // Close calendar popup
+    if (flatpickrInstance) {
+      flatpickrInstance.close();
+    }
+
+    // Show instant feedback
+    showLoading(true, 'Applying filters...');
+
+    // Debounce: Wait 300ms before actually applying (prevents rapid spam)
+    filterDebounceTimer = setTimeout(() => {
+      loadDashboardData()
+        .then(() => {
+          showLoading(false);
+          showToast('Filters applied', 'success');
+        })
+        .catch(() => {
+          showLoading(false);
+        });
+    }, 300);
+  }
+
+  function handleResetFilters() {
+    const currentView = window.appState.currentView;
+
+    // Reset Flatpickr
+    if (flatpickrInstance) {
+      const instance = Array.isArray(flatpickrInstance) ? flatpickrInstance[0] : flatpickrInstance;
+      instance.clear();
+
+      // Re-apply tab-specific constraints after clear
+      if (currentView === 'overview') {
+        const dataRange = window.appState.availableDateRange;
+        instance.set('minDate', dataRange.rawMin || null);
+        instance.set('maxDate', dataRange.rawMax || null);
+      } else {
+        instance.set('minDate', null);
+        instance.set('maxDate', null);
+      }
+
+      instance.close();
+    }
+
+    // Reset hidden inputs
+    const startDateInput = document.getElementById('startDate');
+    const endDateInput = document.getElementById('endDate');
+    if (startDateInput) startDateInput.value = '';
+    if (endDateInput) endDateInput.value = '';
+
+    // Reset display input
+    const dateRangeInput = document.getElementById('dateRangeInput');
+    if (dateRangeInput) {
+      dateRangeInput.value = '';
+      dateRangeInput.placeholder = 'Select date range';
+    }
+
+    // Reset ACTIVE tab filter state
+    window.appState.tabFilters[currentView].startDate = null;
+    window.appState.tabFilters[currentView].endDate = null;
+    window.appState.tabFilters[currentView].caption = 'All';
+
+    // Ensure active filters pointer is correct
+    window.appState.filters = window.appState.tabFilters[currentView];
+
+    // Reset Caption selective UI
+    const selectedCaption = document.getElementById('selectedCaption');
+    if (selectedCaption) selectedCaption.value = 'All';
+    const selectedCaptionLabel = document.getElementById('selectedCaptionLabel');
+    if (selectedCaptionLabel) selectedCaptionLabel.textContent = 'All Captions';
+    const optionsList = document.getElementById('captionOptionsList');
+    if (optionsList) {
+      optionsList.querySelectorAll('.select-option').forEach(opt => {
+        if (opt.getAttribute('data-value') === 'All') opt.classList.add('active');
+        else opt.classList.remove('active');
+      });
+    }
+
+    // CRITICAL FIX: Clear client-side cache to force fresh data fetch
+    window.appState.rawDataCache = null;
+    window.appState.lastServerFetch = null;
+
+    // Reload dashboard with fresh data from server
+    showLoading(true, 'Resetting filters...');
+    loadDashboardData()
+      .then(() => {
+        showLoading(false);
+        showToast('Filters reset', 'success');
+      })
+      .catch(() => {
+        showLoading(false);
+      });
+  }
+
+  function handleRefresh() {
+    showLoading(true, 'Clearing cache & reloading spreadsheet...');
+    google.script.run
+      .withSuccessHandler(function () {
+        showLoading(false);
+        initDashboard();
+        showToast('Data refreshed', 'success');
+      })
+      .withFailureHandler(function (err) {
+        showLoading(false);
+        showToast('Refresh error: ' + err.message, 'error');
+      })
+      .clearAllCaches();
+  }
+
+  function loadDashboardData() {
+    return new Promise((resolve, reject) => {
+      const now = Date.now();
+      const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
+
+      // PERFORMANCE OPTIMIZATION: Use cached data if available
+      // CRITICAL: Bypass cache if caption filter is active (to search entire video library)
+      const caption = window.appState.filters.caption;
+      const activeCaps = Array.isArray(caption) ? caption : [caption].filter(Boolean);
+      const isCaptionFiltered = activeCaps.length > 0 && !activeCaps.includes('All');
+
+      if (window.appState.rawDataCache &&
+        window.appState.lastServerFetch &&
+        (now - window.appState.lastServerFetch < CACHE_TTL) &&
+        !isCaptionFiltered) {
+        console.log('[PERF] 🚀 Using cached data + client-side filtering (FAST PATH)');
+        showLoading(true, 'Filtering data...');
+
+        try {
+          const filteredData = filterDataClientSide(window.appState.rawDataCache);
+          window.appState.dashboardData = filteredData;
+          renderDashboard(filteredData);
+          showLoading(false);
+          resolve(filteredData);
+        } catch (e) {
+          console.error('[PERF] Client filter error:', e);
+          // Fallback to server fetch
+          return fetchFromServer().then(resolve).catch(reject);
+        }
+        return;
+      }
+
+      // Otherwise, fetch from server
+      console.log('[DATA] Fetching fresh data from server...');
+      fetchFromServer().then(resolve).catch(reject);
+    });
+  }
+
+  function fetchFromServer() {
+    return new Promise((resolve, reject) => {
+      showLoading(true, 'Fetching data from TikTok sheets...');
+
+      google.script.run
+        .withSuccessHandler(function (jsonString) {
+          try {
+            const result = typeof jsonString === 'string' ? JSON.parse(jsonString) : jsonString;
+
+            if (result.status === 'success') {
+              // Determine if this was an "All" fetch that can be cached for client-side filtering
+              const activeFilters = window.appState.filters || {};
+              const activeCaps = Array.isArray(activeFilters.caption) ? activeFilters.caption : [activeFilters.caption].filter(Boolean);
+              const isFiltered = (activeFilters.startDate || activeFilters.endDate) || (activeCaps.length > 0 && !activeCaps.includes('All'));
+
+              if (!isFiltered) {
+                console.log('[PERF] ✅ Master data cached for client-side filtering');
+                window.appState.rawDataCache = result;
+                window.appState.lastServerFetch = Date.now();
+              } else {
+                console.log('[PERF] ℹ️ Filtered data received, skipped master cache update');
+              }
+
+              window.appState.dashboardData = result;
+              renderDashboard(result);
+              showLoading(false); // SUCCESS: Hide spinner
+              resolve(result);
+            } else {
+              throw new Error(result.message || 'Unknown error');
+            }
+          } catch (e) {
+            console.error('[DATA] Error parsing dashboard data:', e);
+            showError(e.message);
+            reject(e);
+          }
+        })
+        .withFailureHandler(function (err) {
+          console.error('[DATA] Server error:', err);
+          showLoading(false);
+          showError(err.message);
+          reject(err);
+        })
+        .getUltraCombinedDashboardData(window.appState.filters);
+    });
+  }
+
+  // CLIENT-SIDE FILTERING (Performance Optimization)
+  function filterDataClientSide(rawData) {
+    console.log('[PERF] Applying client-side filters...', window.appState.filters);
+    const filters = window.appState.filters;
+    const { startDate, endDate, caption } = filters;
+
+    // Normalize filter dates to midnight for consistent comparison
+    const start = startDate ? new Date(startDate) : null;
+    if (start) start.setHours(0, 0, 0, 0);
+
+    const end = endDate ? new Date(endDate) : null;
+    if (end) end.setHours(23, 59, 59, 999); // End of day for inclusive range
+
+    // 1. Filter engagement.daily by date
+    let filteredDaily = rawData.engagement ? rawData.engagement.daily || [] : [];
+    if (start || end) {
+      filteredDaily = filteredDaily.filter(item => {
+        if (!item.date) return true;
+        const itemDate = new Date(item.date);
+        itemDate.setHours(0, 0, 0, 0);
+        if (isNaN(itemDate.getTime())) return true;
+        if (start && itemDate < start) return false;
+        if (end && itemDate > end) return false;
+        return true;
+      });
+    }
+
+    // 2. Filter postPerformance.topVideos by caption
+    let filteredVideos = rawData.postPerformance ? rawData.postPerformance.topVideos || [] : [];
+
+    // Robust Caption Filter logic
+    const activeCaps = Array.isArray(caption) ? caption : [caption].filter(Boolean);
+    const isCaptionFilteredLocal = activeCaps.length > 0 && !activeCaps.includes('All');
+
+    if (isCaptionFilteredLocal) {
+      const normalizedSelected = activeCaps.map(c => String(c).trim());
+      filteredVideos = filteredVideos.filter(v => {
+        const vCap = String(v.caption || '').trim();
+        return normalizedSelected.some(selCap => selCap === vCap);
+      });
+    }
+
+    // Date filter for videos
+    if (start || end) {
+      filteredVideos = filteredVideos.filter(v => {
+        if (!v.create_time) return true;
+        const vDate = new Date(v.create_time);
+        vDate.setHours(0, 0, 0, 0);
+        if (isNaN(vDate.getTime())) return true;
+        if (start && vDate < start) return false;
+        if (end && vDate > end) return false;
+        return true;
+      });
+    }
+
+    // 3. Filter trends by date
+    let filteredTrends = { ...rawData.trends };
+    if (start || end) {
+      ['dailyFollowers', 'profileViews', 'videoViews', 'videoReach', 'dailyActivity'].forEach(trendKey => {
+        if (filteredTrends[trendKey]) {
+          filteredTrends[trendKey] = filteredTrends[trendKey].filter(item => {
+            if (!item.date) return true;
+            const itemDate = new Date(item.date);
+            itemDate.setHours(0, 0, 0, 0);
+            if (isNaN(itemDate.getTime())) return true;
+            if (start && itemDate < start) return false;
+            if (end && itemDate > end) return false;
+            return true;
+          });
+        }
+      });
+    }
+
+    // 4. RECALCULATE OVERVIEW KPIs
+    const kpis = calculateKPIsFromFiltered(filteredDaily);
+
+    // Add Audience Activity from filtered trends
+    if (filteredTrends.dailyActivity) {
+      kpis.audienceActivityCount = filteredTrends.dailyActivity.reduce((sum, item) => sum + (parseFloat(item.value) || 0), 0);
+    } else {
+      kpis.audienceActivityCount = 0;
+    }
+
+    // Add weighted watch rate if available (fallback to original if calculation impossible)
+    kpis.fullVideoWatchRate = rawData.kpis ? rawData.kpis.fullVideoWatchRate : 0;
+
+    // 5. RECALCULATE CONTENT METRICS (for Content Tab)
+    let contentMetrics = rawData.postPerformance ? { ...rawData.postPerformance.contentMetrics } : {};
+
+    // Detect if filtering is actually applied
+    const isDateFiltered = !!(start || end);
+    const isCaptionFiltered = Array.isArray(caption) ? (caption.length > 0 && !caption.includes('All')) : (caption && caption !== 'All');
+    const isFilteringActive = isDateFiltered || isCaptionFiltered;
+
+    if (isFilteringActive && filteredVideos.length > 0) {
+      // If we have filtered videos, calculate totals from them
+      let tViews = 0, tReach = 0, tLikes = 0, tShares = 0, tComments = 0, tFullWatchedNum = 0, tPlayTime = 0;
+
+      filteredVideos.forEach(v => {
+        const views = parseFloat(v.views) || 0;
+        tViews += views;
+        tReach += parseFloat(v.reach) || 0;
+        tLikes += parseFloat(v.likes) || 0;
+        tShares += parseFloat(v.shares) || 0;
+        tComments += parseFloat(v.comments) || 0;
+        tPlayTime += parseFloat(v.total_time_watched) || 0;
+
+        const watchRate = parseFloat(v.full_video_watched_rate) || 0;
+        tFullWatchedNum += (watchRate * views);
+      });
+
+      contentMetrics.totalVideoViews = tViews;
+      contentMetrics.totalReach = tReach;
+      contentMetrics.totalLikes = tLikes;
+      contentMetrics.totalShares = tShares;
+      contentMetrics.totalComments = tComments;
+      contentMetrics.totalTimeWatched = tPlayTime;
+      contentMetrics.weightedFullWatchRate = tViews > 0 ? (tFullWatchedNum / tViews) * 100 : 0; // FIXED: Added * 100
+      contentMetrics.avgTimeWatched = tViews > 0 ? (tPlayTime / tViews) : 0;
+      contentMetrics.videoCount = filteredVideos.length;
+    } else if (isFilteringActive) {
+      // Filter applied but no results
+      contentMetrics = {
+        totalVideoViews: 0, totalReach: 0, totalLikes: 0, totalShares: 0,
+        totalComments: 0, totalTimeWatched: 0, weightedFullWatchRate: 0,
+        avgTimeWatched: 0, videoCount: 0
+      };
+    }
+    // If NOT isFilteringActive, we leave contentMetrics as the original server data (Full Totals)
+
+    // 6. Filter Demographics using Raw Data (if available)
+    let filteredDemographics = rawData.demographics;
+    if (rawData.demographics) {
+      // Check if ANY raw data is present to trigger client-side re-aggregation
+      const hasRawData = rawData.demographics.rawContentGenders ||
+        rawData.demographics.rawContentCountries ||
+        rawData.demographics.rawImpressionSources ||
+        rawData.demographics.rawAudienceTypes;
+
+      if (hasRawData) {
+        filteredDemographics = aggregateRawDemographics(rawData.demographics, start, end);
+      }
+    }
+
+    // 7. Return filtered structure
+    const filtered = {
+      ...rawData,
+      kpis: kpis,
+      demographics: filteredDemographics,
+      engagement: { daily: filteredDaily },
+      postPerformance: {
+        ...rawData.postPerformance,
+        topVideos: filteredVideos,
+        contentMetrics: contentMetrics
+      },
+      trends: filteredTrends
+    };
+
+    console.log('[PERF] ✅ Client filtering complete', {
+      kpis: filtered.kpis,
+      contentMetrics: filtered.postPerformance.contentMetrics
+    });
+
+    return filtered;
+  }
+
+  // Recalculate KPIs from filtered engagement data
+  function calculateKPIsFromFiltered(dailyData) {
+    if (!dailyData || dailyData.length === 0) {
+      return {
+        totalFollowers: 0,
+        profileViews: 0,
+        videoViewsCount: 0,
+        likes: 0,
+        comments: 0,
+        shares: 0,
+        engagement_rate: 0
+      };
+    }
+
+    // Get latest values (last row in sorted data)
+    const latest = dailyData[dailyData.length - 1] || {};
+
+    // Sum metrics across period
+    const profileViews = dailyData.reduce((sum, row) => sum + (parseFloat(row.profile_views) || 0), 0);
+    const videoViewsCount = dailyData.reduce((sum, row) => sum + (parseFloat(row.video_views) || 0), 0);
+    const likes = dailyData.reduce((sum, row) => sum + (parseFloat(row.likes) || 0), 0);
+    const comments = dailyData.reduce((sum, row) => sum + (parseFloat(row.comments) || 0), 0);
+    const shares = dailyData.reduce((sum, row) => sum + (parseFloat(row.shares) || 0), 0);
+
+    const followers = parseFloat(latest.followers) || 0;
+    const engagement = likes + comments + shares;
+    const engagement_rate = videoViewsCount > 0 ? (engagement / videoViewsCount * 100) : 0;
+
+    return {
+      totalFollowers: followers,
+      profileViews: profileViews,
+      videoViewsCount: videoViewsCount,
+      likes: likes,
+      comments: comments,
+      shares: shares,
+      engagement_rate: engagement_rate
+    };
+  }
+
+  function renderDashboard(data) {
+    // Render KPIs (Overview)
+    renderKPIs(data.kpis);
+
+    // Render Content KPIs (New)
+    renderContentKPIs(data);
+
+    // Render New Analytical Charts
+    renderFollowerVsProfileViewsChart(data.trends.dailyFollowers, data.trends.profileViews);
+    renderViewsVsReachChart(data.trends.videoViews, data.trends.videoReach);
+    // Note: Audience Activity line chart will be rendered by loadDemographics()
+
+    renderTopVideosTable(data.postPerformance.topVideos);
+
+    // Render Overview Top 10 Tables (New)
+    renderOverviewTopVideosTables(data.postPerformance.topVideos);
+
+    // Render Demographics (Now included in combined result)
+    if (data.demographics && data.demographics.status === 'success') {
+      renderDemographicsFromCombinedData(data.demographics);
+    } else {
+      // Only load separately if combined data missing (fallback)
+      loadDemographics();
+    }
+
+    // Render metrics table
+    renderMetricsTable(data.engagement.daily);
+  }
+
+  // --- DRILL DOWN LOGIC ---
+  const DRILL_LEVELS = ['day', 'month', 'year'];
+  const ACTIVITY_DRILL_LEVELS = ['hour', 'day', 'month']; // Custom levels for Audience Activity
+
+  function handleDrill(chartId, direction) {
+    const currentLevel = window.appState.drillLevels[chartId];
+    const levels = chartId === 'audienceActivityLine' ? ACTIVITY_DRILL_LEVELS : DRILL_LEVELS;
+    const currentIndex = levels.indexOf(currentLevel);
+    let nextIndex = currentIndex;
+
+    if (direction === 'up' && currentIndex < levels.length - 1) {
+      nextIndex++;
+    } else if (direction === 'down' && currentIndex > 0) {
+      nextIndex--;
+    }
+
+    if (nextIndex !== currentIndex) {
+      const nextLevel = levels[nextIndex];
+      window.appState.drillLevels[chartId] = nextLevel;
+
+      const levelNames = { 'hour': '(Hourly)', 'day': '(By Day)', 'month': '(By Month)', 'year': '(By Year)' };
+
+      // Re-render only that specific chart
+      if (window.appState.dashboardData) {
+        if (chartId === 'followerProfile') {
+          renderFollowerVsProfileViewsChart(
+            window.appState.dashboardData.trends.dailyFollowers,
+            window.appState.dashboardData.trends.profileViews
+          );
+        } else if (chartId === 'viewsReach') {
+          renderViewsVsReachChart(
+            window.appState.dashboardData.trends.videoViews,
+            window.appState.dashboardData.trends.videoReach
+          );
+        } else if (chartId === 'audienceActivityLine') {
+          // Use cached hourly/historical data for instant drill-down
+          if (window.appState.dashboardData.demographics) {
+            renderAudienceActivityLineChart(window.appState.dashboardData.demographics.hourly);
+          }
+        }
+      }
+
+      showToast(`Showing: ${levelNames[nextLevel]}`);
+    }
+  }
+
+  function aggregateDataByLevel(data, level) {
+    if (!data || data.length === 0 || level === 'day') return data;
+
+    const map = {};
+    data.forEach(item => {
+      const d = new Date(item.date || item.hour);
+      if (isNaN(d.getTime())) return;
+
+      let key;
+      if (level === 'month') {
+        key = `${d.getMonth() + 1}/${d.getFullYear()}`;
+      } else if (level === 'year') {
+        key = `${d.getFullYear()}`;
+      }
+
+      if (!map[key]) {
+        map[key] = { label: key, value: 0, count: 0 };
+      }
+      map[key].value += (parseFloat(item.value) || parseFloat(item.count) || 0);
+      map[key].count++;
+    });
+
+    return Object.keys(map).sort((a, b) => {
+      // Simple sort for MM/YYYY or YYYY
+      if (level === 'year') return parseInt(a) - parseInt(b);
+      const [m1, y1] = a.split('/').map(Number);
+      const [m2, y2] = b.split('/').map(Number);
+      return y1 !== y2 ? y1 - y2 : m1 - m2;
+    }).map(key => ({
+      date: key,
+      value: map[key].value
+    }));
+  }
+
+  function renderKPIs(kpis) {
+    if (!kpis) return;
+
+    // Format numbers helper
+    const formatNumber = (num) => {
+      if (num >= 1000000) return (num / 1000000).toFixed(2) + 'M';
+      if (num >= 1000) return (num / 1000).toFixed(2) + 'K';
+      return num.toLocaleString();
+    };
+
+    // Existing Overview KPIs
+    const kpiElements = {
+      'kpiFollowers': kpis.totalFollowers,
+      'kpiProfileViews': kpis.profileViews,
+      'kpiAudienceActivity': kpis.audienceActivityCount,
+      'kpiVideoViews': kpis.videoViewsCount,
+      'kpiLikes': kpis.likes,
+      'kpiShares': kpis.shares,
+      'kpiComments': kpis.comments
+    };
+
+    for (const [id, value] of Object.entries(kpiElements)) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = formatNumber(value || 0);
+    }
+
+    // Watch Rate Overview
+    const elWatchRate = document.getElementById('kpiWatchRate');
+    if (elWatchRate) elWatchRate.textContent = (kpis.fullVideoWatchRate || 0).toFixed(2);
+  }
+
+  function renderContentKPIs(data) {
+    const formatNumber = (num) => {
+      if (!num && num !== 0) return '0';
+      if (num >= 1000000) return (num / 1000000).toFixed(2) + 'M';
+      if (num >= 1000) return (num / 1000).toFixed(2) + 'K';
+      return num.toLocaleString();
+    };
+
+    // Get KPIs from server (already calculated correctly)
+    const kpis = data.kpis || {};
+    const postPerf = data.postPerformance || {};
+    const contentMetrics = postPerf.contentMetrics || {};
+
+    // 5. Total Video Views - USE POST DATA TOTAL
+    const videoViews = contentMetrics.totalVideoViews !== undefined ? contentMetrics.totalVideoViews : (kpis.videoViewsCount || 0);
+
+    // 6. Video Reach Unique - USE POST DATA TOTAL
+    const videoReach = contentMetrics.totalReach !== undefined ? contentMetrics.totalReach : (kpis.videoReach || 0);
+
+    // 7. Full Video Watch Rate - USE WEIGHTED POST AVERAGE
+    const avgFullWatchRate = contentMetrics.weightedFullWatchRate !== undefined ? contentMetrics.weightedFullWatchRate : (kpis.fullVideoWatchRate || 0);
+
+    // 8. Avg Time Watched - USE SERVER VALUE (from contentMetrics)
+    const avgTimeWatched = contentMetrics.avgTimeWatched || 0;
+
+    // 9. Total Time Watched - USE SERVER VALUE (from contentMetrics)
+    const totalTimeWatched = contentMetrics.totalTimeWatched || 0;
+
+    // 10, 11, 12. Likes, Shares, Comments - USE POST DATA TOTALS
+    const likes = contentMetrics.totalLikes !== undefined ? contentMetrics.totalLikes : (kpis.likes || 0);
+    const shares = contentMetrics.totalShares !== undefined ? contentMetrics.totalShares : (kpis.shares || 0);
+    const comments = contentMetrics.totalComments !== undefined ? contentMetrics.totalComments : (kpis.comments || 0);
+
+    // Render all values
+    const setVal = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = formatNumber(val);
+    };
+
+    setVal('cKpiVideoViews', videoViews);
+    setVal('cKpiVideoReach', videoReach);
+
+    // Special formatting for rates
+    const elWatchRate = document.getElementById('cKpiWatchRate');
+    if (elWatchRate) elWatchRate.textContent = avgFullWatchRate.toFixed(2) + '%';
+
+    const elAvgTime = document.getElementById('cKpiAvgTime');
+    if (elAvgTime) {
+      elAvgTime.textContent = formatDuration(avgTimeWatched);
+    }
+
+    const elTotalTime = document.getElementById('cKpiTotalTime');
+    if (elTotalTime) {
+      elTotalTime.textContent = formatDuration(totalTimeWatched);
+    }
+
+    setVal('cKpiLikes', likes);
+    setVal('cKpiShares', shares);
+    setVal('cKpiComments', comments);
+  }
+
+  function renderFollowersChart(data) {
+    if (!data || data.length === 0) return;
+
+    const ctx = document.getElementById('followersChart');
+    if (!ctx) return;
+
+    // Destroy existing chart
+    if (chartInstances.followers) {
+      chartInstances.followers.destroy();
+    }
+
+    chartInstances.followers = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: data.map(d => formatDate(d.date)),
+        datasets: [{
+          label: 'Followers',
+          data: data.map(d => d.value),
+          borderColor: '#FE2C55',
+          backgroundColor: 'rgba(254, 44, 85, 0.1)',
+          borderWidth: 3,
+          fill: true,
+          tension: 0.4,
+          pointRadius: 4,
+          pointHoverRadius: 6
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            display: false
+          },
+          tooltip: {
+            mode: 'index',
+            intersect: false
+          }
+        },
+        scales: {
+          y: {
+            beginAtZero: false,
+            ticks: {
+              callback: function (value) {
+                if (value >= 1000000) return (value / 1000000).toFixed(1) + 'M';
+                if (value >= 1000) return (value / 1000).toFixed(1) + 'K';
+                return value;
+              }
+            }
+          }
+        }
+      }
+    });
+  }
+
+  function renderEngagementChart(data) {
+    if (!data || data.length === 0) return;
+
+    const ctx = document.getElementById('engagementChart');
+    if (!ctx) return;
+
+    if (chartInstances.engagement) {
+      chartInstances.engagement.destroy();
+    }
+
+    chartInstances.engagement = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: data.map(d => formatDate(d.date)),
+        datasets: [
+          {
+            label: 'Likes',
+            data: data.map(d => d.likes),
+            backgroundColor: '#FE2C55',
+            borderRadius: 8
+          },
+          {
+            label: 'Comments',
+            data: data.map(d => d.comments),
+            backgroundColor: '#25F4EE',
+            borderRadius: 8
+          },
+          {
+            label: 'Shares',
+            data: data.map(d => d.shares),
+            backgroundColor: '#FFAD00',
+            borderRadius: 8
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            position: 'top'
+          }
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            stacked: false
+          }
+        }
+      }
+    });
+  }
+
+  function renderViewsChart(data) {
+    if (!data || data.length === 0) return;
+
+    const ctx = document.getElementById('viewsChart');
+    if (!ctx) return;
+
+    if (chartInstances.views) {
+      chartInstances.views.destroy();
+    }
+
+    chartInstances.views = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: data.map(d => formatDate(d.date)),
+        datasets: [{
+          label: 'Video Views',
+          data: data.map(d => d.value),
+          borderColor: '#25F4EE',
+          backgroundColor: 'rgba(37, 244, 238, 0.1)',
+          borderWidth: 3,
+          fill: true,
+          tension: 0.4
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            display: false
+          }
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            ticks: {
+              callback: function (value) {
+                if (value >= 1000000) return (value / 1000000).toFixed(1) + 'M';
+                if (value >= 1000) return (value / 1000).toFixed(1) + 'K';
+                return value;
+              }
+            }
+          }
+        }
+      }
+    });
+  }
+
+  function renderFollowerVsProfileViewsChart(followers, profileViews) {
+    if (!followers || !profileViews) return;
+
+    const level = window.appState.drillLevels['followerProfile'];
+    const aggFollowers = aggregateDataByLevel(followers, level);
+    const aggProfileViews = aggregateDataByLevel(profileViews, level);
+
+    const labels = aggFollowers.map(d => level === 'day' ? formatDate(d.date) : d.date);
+    const followerData = aggFollowers.map(d => d.value);
+    const profileViewData = aggProfileViews.map(d => d.value);
+
+    adjustChartWidth('followerProfileChart', labels.length, level);
+    const ctx = document.getElementById('followerProfileChart');
+    if (!ctx) return;
+    if (chartInstances.followerProfile) chartInstances.followerProfile.destroy();
+
+    chartInstances.followerProfile = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: labels,
+        datasets: [
+          {
+            label: 'Profile Views',
+            data: profileViewData,
+            backgroundColor: '#25F4EE',
+            borderRadius: 6,
+            yAxisID: 'y',
+            datalabels: {
+              color: '#12B8B1', // Slightly darker cyan for legibility
+              anchor: 'end',
+              align: 'start',
+              offset: 2,
+              backgroundColor: 'rgba(255, 255, 255, 0.7)',
+              borderRadius: 4,
+              display: true // Show labels since we have horizontal scroll
+            },
+            barPercentage: 0.7,
+            categoryPercentage: 0.8
+          },
+          {
+            label: 'New Followers',
+            data: followerData,
+            borderColor: '#FE2C55',
+            backgroundColor: 'transparent',
+            type: 'line',
+            yAxisID: 'y1',
+            tension: 0.4,
+            pointRadius: PointRadiusForLevel(level),
+            datalabels: {
+              color: '#FE2C55',
+              anchor: 'end',
+              align: 'top',
+              offset: 8,
+              backgroundColor: 'rgba(255, 255, 255, 0.8)',
+              borderRadius: 4,
+              padding: 2,
+              display: false
+            }
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'bottom' },
+          tooltip: {
+            mode: 'index',
+            intersect: false,
+            callbacks: {
+              label: function (context) {
+                let label = context.dataset.label || '';
+                if (label) label += ': ';
+                if (context.parsed.y !== null) label += formatNumber(context.parsed.y);
+                return label;
+              }
+            }
+          },
+          datalabels: {
+            display: true,
+            font: { weight: 'bold', size: 10 },
+            formatter: function (value) { return formatNumber(value); }
+          }
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            position: 'left',
+            grid: { display: false },
+            ticks: {
+              callback: function (value) { return formatNumber(value); }
+            },
+            grace: '10%' // Add some head room for labels
+          },
+          y1: {
+            beginAtZero: true,
+            position: 'right',
+            grid: { drawOnChartArea: false },
+            ticks: {
+              callback: function (value) { return formatNumber(value); }
+            },
+            grace: '10%'
+          }
+        }
+      }
+    });
+  }
+
+  function renderViewsVsReachChart(views, reach) {
+    if (!views || !reach) return;
+
+    const level = window.appState.drillLevels['viewsReach'];
+    const aggViews = aggregateDataByLevel(views, level);
+    const aggReach = aggregateDataByLevel(reach, level);
+
+    const labels = aggViews.map(d => level === 'day' ? formatDate(d.date) : d.date);
+    const viewData = aggViews.map(d => d.value);
+
+    adjustChartWidth('viewsReachChart', labels.length, level);
+    const ctx = document.getElementById('viewsReachChart');
+    if (!ctx) return;
+    if (chartInstances.viewsReach) chartInstances.viewsReach.destroy();
+
+    chartInstances.viewsReach = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: labels,
+        datasets: [
+          {
+            label: 'Video Views',
+            data: viewData,
+            backgroundColor: '#60A5FA',
+            borderRadius: 6,
+            yAxisID: 'y',
+            datalabels: {
+              color: '#2563EB', // Deeper blue
+              anchor: 'end',
+              align: 'start',
+              offset: 2,
+              backgroundColor: 'rgba(255, 255, 255, 0.7)',
+              borderRadius: 4,
+              display: true
+            },
+            barPercentage: 0.7,
+            categoryPercentage: 0.8
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'bottom' },
+          tooltip: {
+            mode: 'index',
+            intersect: false,
+            callbacks: {
+              label: function (context) {
+                let label = context.dataset.label || '';
+                if (label) label += ': ';
+                if (context.parsed.y !== null) label += formatNumber(context.parsed.y);
+                return label;
+              }
+            }
+          },
+          datalabels: {
+            display: true,
+            font: { weight: 'bold', size: 10 },
+            formatter: function (value) { return formatNumber(value); }
+          }
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            position: 'left',
+            grid: { display: false },
+            ticks: {
+              callback: function (value) { return formatNumber(value); }
+            },
+            grace: '10%'
+          }
+        }
+      }
+    });
+  }
+
+  function PointRadiusForLevel(level) {
+    if (level === 'hour') return 2;
+    return level === 'day' ? 2 : 4;
+  }
+
+  // Helper to adjust chart width for scrollable view
+  function adjustChartWidth(canvasId, dataCount, level) {
+    const canvas = document.getElementById(canvasId);
+    if (!canvas) return;
+
+    // Normal width for month/year or small datasets
+    if ((level !== 'day' && level !== 'hour') || dataCount <= 15) {
+      canvas.style.width = '100%';
+      return;
+    }
+
+    // Expand width for many days: ~65px per day
+    const minWidth = dataCount * 65;
+    canvas.style.width = minWidth + 'px';
+  }
+
+  // Helper to format duration (seconds -> xxh:xxm:xxs)
+  function formatDuration(seconds) {
+    if (!seconds && seconds !== 0) return '0h:0m:0s';
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = Math.round(seconds % 60);
+    return `${h}h:${m}m:${s}s`;
+  }
+
+  // Helper to format date
+  function formatDateTime(dateStr) {
+    if (!dateStr) return '';
+    const date = new Date(dateStr);
+    if (isNaN(date.getTime())) return dateStr;
+    return date.toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+
+  /**
+   * Aggregate raw demographics data on client side
+   */
+  function aggregateRawDemographics(demo, start, end) {
+    if (!demo) return demo;
+
+    const newDemo = JSON.parse(JSON.stringify(demo)); // Deep copy to avoid mutating cache
+
+    // Helper to aggregate array
+    const aggregate = (rawArray) => {
+      if (!rawArray || rawArray.length === 0) return [];
+
+      // Check if rawArray[0] is array or object. Based on Code.gs, it's object {d, l, v}
+      // Code.gs: return { d: dateVal, l: label, v: val };
+
+      const map = {};
+      rawArray.forEach(item => {
+        // Date Filter
+        if (start || end) {
+          if (!item.d) return; // specific logic: if no date, maybe include? No, safer to skip.
+          // item.d is from sheet, might be string YYYY-MM-DD or Date object
+          const d = new Date(item.d);
+          if (isNaN(d.getTime())) return;
+          d.setHours(0, 0, 0, 0);
+
+          if (start && d < start) return;
+          if (end && d > end) return;
+        }
+
+        const label = item.l || 'Unknown';
+        if (!map[label]) {
+          map[label] = { label: label, value: 0 };
+        }
+        map[label].value += (parseFloat(item.v) || 0);
+      });
+
+      // Sort desc
+      const result = Object.values(map).sort((a, b) => b.value - a.value);
+
+      // Percentages
+      const total = result.reduce((sum, r) => sum + r.value, 0);
+      result.forEach(r => {
+        r.percentage = total > 0 ? (r.value / total * 100) : 0;
+      });
+
+      return result;
+    };
+
+    if (newDemo.rawContentGenders && newDemo.rawContentGenders.length > 0) {
+      newDemo.contentGenders = aggregate(newDemo.rawContentGenders);
+    }
+    if (newDemo.rawContentCountries && newDemo.rawContentCountries.length > 0) {
+      newDemo.contentCountries = aggregate(newDemo.rawContentCountries);
+    }
+
+    // Support for specialized content charts
+    if (newDemo.rawImpressionSources && newDemo.rawImpressionSources.length > 0) {
+      newDemo.impressionSources = aggregate(newDemo.rawImpressionSources);
+    }
+    if (newDemo.rawAudienceTypes && newDemo.rawAudienceTypes.length > 0) {
+      newDemo.audienceTypes = aggregate(newDemo.rawAudienceTypes);
+    }
+
+    // Safety: ensure arrays exist if aggregation returns empty
+    if (!newDemo.contentGenders) newDemo.contentGenders = [];
+    if (!newDemo.contentCountries) newDemo.contentCountries = [];
+    if (!newDemo.impressionSources) newDemo.impressionSources = [];
+    if (!newDemo.audienceTypes) newDemo.audienceTypes = [];
+
+    return newDemo;
+  }
+
+  function createVideoRowHtml(video, index) {
+    // 1. Create Time (Col 1)
+    const createTime = formatDateTime(video.create_time);
+
+    // 2. Caption (Col 2) - Truncate if long
+    const caption = video.caption || '';
+
+    // 3. Thumbnail (Col 3)
+    const thumbnailHtml = video.thumbnail_url
+      ? `<img src="${video.thumbnail_url}" class="video-thumbnail" alt="Thumb" loading="lazy" />`
+      : '<div class="video-thumbnail" style="display:flex;align-items:center;justify-content:center;"><i class="fas fa-video"></i></div>';
+
+    // 4. Link (Col 4)
+    const linkHtml = video.embed_url
+      ? `<a href="${video.embed_url}" target="_blank" class="video-link" title="${video.embed_url}">${video.embed_url}</a>`
+      : '<span class="text-muted">--</span>';
+
+    // 11. Total Time Watched (Col 11)
+    const totalTime = formatDuration(video.total_time_watched);
+
+    return `
+      <tr>
+        <td class="text-center">${index + 1}</td>
+        <td style="white-space:nowrap;">${createTime}</td>
+        <td><div class="caption-text" title="${caption.replace(/"/g, '&quot;')}">${caption}</div></td>
+        <td>${thumbnailHtml}</td>
+        <td>${linkHtml}</td>
+        <td class="text-right">${formatNumber(video.views)}</td>
+        <td class="text-right">${formatNumber(video.reach)}</td>
+        <td class="text-right">${formatNumber(video.newFollowers)}</td>
+        <td class="text-right">${formatNumber(video.likes)}</td>
+        <td class="text-right">${formatNumber(video.comments)}</td>
+        <td class="text-right">${formatNumber(video.shares)}</td>
+        <td class="text-right font-mono">${(video.engagement_rate || 0).toFixed(2)}%</td>
+        <td class="text-right font-mono">${(video.full_video_watched_rate * 100 || 0).toFixed(2)}%</td>
+        <td class="text-right font-mono">${totalTime}</td>
+      </tr>
+    `;
+  }
+
+  function renderTopVideosTable(videos, isSort = false) {
+    if (!isSort) window.appState.videoDatasets.contentReport = videos;
+
+    const tbody = document.getElementById('topVideosTableBody');
+    if (!tbody) return;
+
+    if (!videos || videos.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="14" class="text-center">No data available</td></tr>';
+      return;
+    }
+
+    const rowsHtml = videos.map((video, index) => createVideoRowHtml(video, index)).join('');
+
+    // Calculate totals for displayed videos
+    let totalViews = 0, totalReach = 0, totalLikes = 0, totalComments = 0, totalShares = 0, totalNewFollowers = 0;
+    let totalTimeWatchedAgg = 0, weightedWatchRateSum = 0;
+
+    videos.forEach(v => {
+      totalViews += (v.views || 0);
+      totalReach += (v.reach || 0);
+      totalNewFollowers += (v.newFollowers || 0);
+      totalLikes += (v.likes || 0);
+      totalComments += (v.comments || 0);
+      totalShares += (v.shares || 0);
+      totalTimeWatchedAgg += (v.total_time_watched || 0);
+      weightedWatchRateSum += (v.full_video_watched_rate || 0) * (v.views || 0);
+    });
+
+    const totalEngRate = totalViews > 0 ? ((totalLikes + totalComments + totalShares) / totalViews) * 100 : 0;
+    const totalWatchRate = totalViews > 0 ? (weightedWatchRateSum / totalViews) * 100 : 0;
+
+    const totalRowHtml = `
+      <tr class="table-total-row">
+        <td colspan="5" class="text-right">Grand Total</td>
+        <td class="text-right font-mono">${formatNumber(totalViews)}</td>
+        <td class="text-right font-mono">${formatNumber(totalReach)}</td>
+        <td class="text-right font-mono">${formatNumber(totalNewFollowers)}</td>
+        <td class="text-right font-mono">${formatNumber(totalLikes)}</td>
+        <td class="text-right font-mono">${formatNumber(totalComments)}</td>
+        <td class="text-right font-mono">${formatNumber(totalShares)}</td>
+        <td class="text-right font-mono">${totalEngRate.toFixed(2)}%</td>
+        <td class="text-right font-mono">${totalWatchRate.toFixed(2)}%</td>
+        <td class="text-right font-mono">${formatDuration(totalTimeWatchedAgg)}</td>
+      </tr>
+    `;
+
+    tbody.innerHTML = rowsHtml + totalRowHtml;
+  }
+
+  function renderOverviewTopVideosTables(videos) {
+    if (!videos || videos.length === 0) return;
+
+    // 1. TOP 10 VIDEOS HAVE MOST VIEWS
+    const topViews = [...videos]
+      .sort((a, b) => (b.views || 0) - (a.views || 0))
+      .slice(0, 10);
+    window.appState.videoDatasets.overviewTopViews = topViews;
+
+    const viewsTbody = document.getElementById('topViewsOverviewTableBody');
+    if (viewsTbody) {
+      const rowsHtml = topViews.map((video, index) => createVideoRowHtml(video, index)).join('');
+
+      // Calculate totals
+      let totalViews = 0, totalReach = 0, totalLikes = 0, totalComments = 0, totalShares = 0, totalNewFollowers = 0;
+      let totalTimeWatchedAgg = 0, weightedWatchRateSum = 0;
+
+      topViews.forEach(v => {
+        totalViews += (v.views || 0);
+        totalReach += (v.reach || 0);
+        totalNewFollowers += (v.newFollowers || 0);
+        totalLikes += (v.likes || 0);
+        totalComments += (v.comments || 0);
+        totalShares += (v.shares || 0);
+        totalTimeWatchedAgg += (v.total_time_watched || 0);
+        weightedWatchRateSum += (v.full_video_watched_rate || 0) * (v.views || 0);
+      });
+
+      const totalEngRate = totalViews > 0 ? ((totalLikes + totalComments + totalShares) / totalViews) * 100 : 0;
+      const totalWatchRate = totalViews > 0 ? (weightedWatchRateSum / totalViews) * 100 : 0;
+
+      const totalRowHtml = `
+        <tr class="table-total-row">
+          <td colspan="5" class="text-right">Grand Total</td>
+          <td class="text-right font-mono">${formatNumber(totalViews)}</td>
+          <td class="text-right font-mono">${formatNumber(totalReach)}</td>
+          <td class="text-right font-mono">${formatNumber(totalNewFollowers)}</td>
+          <td class="text-right font-mono">${formatNumber(totalLikes)}</td>
+          <td class="text-right font-mono">${formatNumber(totalComments)}</td>
+          <td class="text-right font-mono">${formatNumber(totalShares)}</td>
+          <td class="text-right font-mono">${totalEngRate.toFixed(2)}%</td>
+          <td class="text-right font-mono">${totalWatchRate.toFixed(2)}%</td>
+          <td class="text-right font-mono">${formatDuration(totalTimeWatchedAgg)}</td>
+        </tr>
+      `;
+      viewsTbody.innerHTML = rowsHtml + totalRowHtml;
+    }
+
+    // 2. TOP 10 VIDEOS HAVE MOST ENGAGEMENT RATE
+    const topEng = [...videos]
+      .sort((a, b) => (b.engagement_rate || 0) - (a.engagement_rate || 0))
+      .slice(0, 10);
+    window.appState.videoDatasets.overviewTopEng = topEng;
+
+    const engTbody = document.getElementById('topEngOverviewTableBody');
+    if (engTbody) {
+      const rowsHtml = topEng.map((video, index) => createVideoRowHtml(video, index)).join('');
+      // Calculate totals
+      let totalViews = 0, totalReach = 0, totalLikes = 0, totalComments = 0, totalShares = 0, totalNewFollowers = 0;
+      let totalTimeWatchedAgg = 0, weightedWatchRateSum = 0;
+
+      topEng.forEach(v => {
+        totalViews += (v.views || 0);
+        totalReach += (v.reach || 0);
+        totalNewFollowers += (v.newFollowers || 0);
+        totalLikes += (v.likes || 0);
+        totalComments += (v.comments || 0);
+        totalShares += (v.shares || 0);
+        totalTimeWatchedAgg += (v.total_time_watched || 0);
+        weightedWatchRateSum += (v.full_video_watched_rate || 0) * (v.views || 0);
+      });
+
+      const totalEngRate = totalViews > 0 ? ((totalLikes + totalComments + totalShares) / totalViews) * 100 : 0;
+      const totalWatchRate = totalViews > 0 ? (weightedWatchRateSum / totalViews) * 100 : 0;
+
+      const totalRowHtml = `
+        <tr class="table-total-row">
+          <td colspan="5" class="text-right">Grand Total</td>
+          <td class="text-right font-mono">${formatNumber(totalViews)}</td>
+          <td class="text-right font-mono">${formatNumber(totalReach)}</td>
+          <td class="text-right font-mono">${formatNumber(totalNewFollowers)}</td>
+          <td class="text-right font-mono">${formatNumber(totalLikes)}</td>
+          <td class="text-right font-mono">${formatNumber(totalComments)}</td>
+          <td class="text-right font-mono">${formatNumber(totalShares)}</td>
+          <td class="text-right font-mono">${totalEngRate.toFixed(2)}%</td>
+          <td class="text-right font-mono">${totalWatchRate.toFixed(2)}%</td>
+          <td class="text-right font-mono">${formatDuration(totalTimeWatchedAgg)}</td>
+        </tr>
+      `;
+      engTbody.innerHTML = rowsHtml + totalRowHtml;
+    }
+  }
+
+  function renderDemographicsFromCombinedData(result) {
+    if (result.status === 'success') {
+      renderGenderChart(result.genders);
+      renderContentGenderChart(result.contentGenders);
+      renderContentCountriesChart(result.contentCountries);
+      renderAgeChart(result.ages);
+      renderCountriesChart(result.countries);
+      renderAudienceActivityLineChart(result.hourly);
+      renderImpressionSourcesTable(result.impressionSources);
+      renderViewerTypesChart(result.audienceTypes);
+
+      // New Hourly Insights Row
+      if (result.hourlySnapshot) {
+        renderTopHourlyChart(result.hourlySnapshot);
+        renderHourlyActivityTable(result.hourlySnapshot);
+      }
+
+      if (result.activityHeatmap) {
+        renderFollowerActivityHeatmap(result.activityHeatmap);
+      }
+
+      // New Geographic Insights Row
+      renderCitiesChart(result.cities);
+      renderMapChart(result.cities);
+    }
+  }
+
+  function loadDemographics() {
+    google.script.run
+      .withSuccessHandler(function (jsonString) {
+        try {
+          const result = typeof jsonString === 'string' ? JSON.parse(jsonString) : jsonString;
+          if (result.status === 'success') {
+            renderGenderChart(result.genders);
+            renderContentGenderChart(result.contentGenders);
+            renderContentCountriesChart(result.contentCountries);
+            renderAgeChart(result.ages);
+            renderCountriesChart(result.countries);
+            renderAudienceActivityLineChart(result.hourly);
+            renderImpressionSourcesTable(result.impressionSources);
+            renderViewerTypesChart(result.audienceTypes);
+
+            // New Hourly Insights Row
+            if (result.hourlySnapshot) {
+              renderTopHourlyChart(result.hourlySnapshot);
+              renderHourlyActivityTable(result.hourlySnapshot);
+            }
+
+            if (result.activityHeatmap) {
+              renderFollowerActivityHeatmap(result.activityHeatmap);
+            }
+
+            // New Geographic Insights Row
+            renderCitiesChart(result.cities);
+            renderMapChart(result.cities);
+          } else {
+            renderGenderChart([
+              { label: 'Male', value: 0, percentage: 0 },
+              { label: 'Female', value: 0, percentage: 0 }
+            ]);
+            showToast('No gender data available', 'warning');
+          }
+        } catch (e) {
+          console.error('Error parsing demographics:', e);
+        }
+      })
+      .withFailureHandler(function (err) {
+        console.error('Error loading demographics:', err);
+      })
+      .getAudienceDemographics(window.appState.filters);
+  }
+
+  // --- GOOGLE CHARTS LOADER ---
+  if (typeof google !== 'undefined' && google.charts) {
+    google.charts.load('current', {
+      'packages': ['geochart'],
+      'language': 'vi'
+    });
+  }
+
+  function renderMapChart(data) {
+    if (!data || data.length === 0 || typeof google === 'undefined' || !google.visualization) {
+      return;
+    }
+
+    // Coordinate mapping for VN cities to avoid Geocoding errors
+    const CITY_COORDINATES = {
+      'ho chi minh city': [10.8231, 106.6297],
+      'hanoi': [21.0285, 105.8542],
+      'da nang': [16.0544, 108.2022],
+      'hai phong': [20.8449, 106.6881],
+      'can tho': [10.0452, 105.7469],
+      'bien hoa': [10.9575, 106.8427],
+      'nha trang': [12.2451, 109.1943],
+      'hue': [16.4637, 107.5909],
+      'buon ma thuot': [12.6667, 108.0500],
+      'thai nguyen': [21.5939, 105.8442],
+      'vung tau': [10.3460, 107.0843],
+      'quy nhon': [13.7741, 109.2323],
+      'long xuyen': [10.3759, 105.4325],
+      'nam dinh': [20.4283, 106.1683],
+      'phan thiet': [10.9272, 108.0988],
+      'vinh': [18.6672, 105.6715],
+      'thanh hoa': [19.8067, 105.7851],
+      'bac ninh': [21.1861, 106.0763],
+      'dong nai': [10.9575, 106.8427] // Mapping to Bien Hoa
+    };
+
+    google.charts.setOnLoadCallback(() => {
+      const chartData = [['Lat', 'Long', 'City', 'Followers']];
+      data.forEach(item => {
+        const cityName = (item.city || item.label || '').toLowerCase().trim();
+        const coords = CITY_COORDINATES[cityName];
+        if (coords) {
+          chartData.push([coords[0], coords[1], item.city || item.label, item.value]);
+        }
+      });
+
+      // Fallback if no specific VN cities found (show world map again as safely as possible)
+      if (chartData.length === 1) {
+        renderWorldMapAsFallback(data);
+        return;
+      }
+
+      const dataTable = google.visualization.arrayToDataTable(chartData);
+      const options = {
+        region: 'VN',
+        displayMode: 'markers',
+        colorAxis: { colors: ['#25F4EE', '#FE2C55'] },
+        backgroundColor: 'transparent',
+        datalessRegionColor: '#f5f5f5',
+        defaultColor: '#f5f5f5',
+        keepAspectRatio: true,
+        legend: 'none',
+        tooltip: { isHtml: true },
+        sizeAxis: { minSize: 5, maxSize: 15 },
+        chartArea: { left: 0, top: 0, width: '100%', height: '100%' }
+      };
+
+      const container = document.getElementById('geoChart');
+      if (container) {
+        const chart = new google.visualization.GeoChart(container);
+        chart.draw(dataTable, options);
+      }
+    });
+  }
+
+  function renderImpressionSourcesTable(data) {
+    const tbody = document.getElementById('impressionSourcesTableBody');
+    if (!tbody) return;
+
+    if (!data || data.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="3" class="text-center">No data available for this selection</td></tr>';
+      return;
+    }
+
+    // Sort by value descending
+    const sortedData = [...data].sort((a, b) => (b.value || 0) - (a.value || 0));
+    const totalValue = sortedData.reduce((sum, item) => sum + (item.value || 0), 0);
+
+    const rowsHtml = sortedData
+      .filter(item => (item.value || 0) > 0) // Skip zero/negative values
+      .map(item => {
+        const percentage = totalValue > 0 ? ((item.value || 0) / totalValue) * 100 : 0;
+        return `
+      <tr>
+        <td>${item.label || item.source || 'Unknown'}</td>
+        <td class="text-right font-mono">${formatNumber(item.value || 0)}</td>
+        <td style="vertical-align: middle;">
+          <div class="heat-column-wrapper">
+            <span class="heat-value-text">${percentage.toFixed(1)}%</span>
+            <div class="heat-bar-bg">
+              <div class="heat-bar-fill" style="width: ${percentage.toFixed(1)}%"></div>
+            </div>
+          </div>
+        </td>
+      </tr>
+    `;
+      }).join('');
+
+    // Append Grand Total Row
+    const totalRowHtml = `
+      <tr class="table-total-row">
+        <td>Grand Total</td>
+        <td class="text-right font-mono">${formatNumber(totalValue)}</td>
+        <td class="text-right font-mono">100.0%</td>
+      </tr>
+    `;
+
+    tbody.innerHTML = rowsHtml + totalRowHtml;
+  }
+
+  function renderViewerTypesChart(data) {
+    const container = document.getElementById('viewerTypesContainer');
+    if (!container) return;
+
+    if (!data || data.length === 0) {
+      container.innerHTML = '<div class="loading-placeholder">No viewer data available</div>';
+      return;
+    }
+
+    // Helper to find value by label (more robust matching)
+    const findVal = (keywords) => {
+      const keys = (Array.isArray(keywords) ? keywords : [keywords]).map(k => k.toLowerCase().replace(/\s/g, '_'));
+
+      // Try exact match first
+      for (const k of keys) {
+        const exactMatch = data.find(item => {
+          const itemLabel = (item.label || '').toLowerCase().replace(/\s/g, '_');
+          return itemLabel === k;
+        });
+        if (exactMatch) return exactMatch.value || 0;
+      }
+
+      // Fallback to partial match
+      const partialMatch = data.find(item => {
+        const itemLabel = (item.label || '').toLowerCase().replace(/\s/g, '_');
+        return keys.some(k => itemLabel === k || itemLabel.includes(k));
+      });
+      return partialMatch ? (partialMatch.value || 0) : 0;
+    };
+
+    // 1. Group 1: New vs Returning
+    const newVal = findVal(['NEW_VIEWER', 'New viewers']);
+    const retVal = findVal(['RETURN_VIEWER', 'Returning viewers']);
+    const total1 = newVal + retVal;
+    const newPct = total1 > 0 ? (newVal / total1) * 100 : 0;
+    const retPct = total1 > 0 ? (retVal / total1) * 100 : 0;
+
+    // 2. Group 2: Followers vs Non-followers
+    const folVal = findVal(['FOLLOWER_PERCENT', 'Followers']);
+    const nonVal = findVal(['NON_FOLLOWER_PERCENT', 'NON_FOLLOWER_PERCE', 'Non-followers']);
+    const total2 = folVal + nonVal;
+    const folPct = total2 > 0 ? (folVal / total2) * 100 : 0;
+    const nonPct = total2 > 0 ? (nonVal / total2) * 100 : 0;
+
+    container.innerHTML = `
+      <div class="viewer-type-row">
+        <div class="viewer-type-header">
+          <span>${newPct.toFixed(0)}%</span>
+          <span>${retPct.toFixed(0)}%</span>
+        </div>
+        <div class="viewer-type-bar-wrapper">
+          <div class="viewer-type-bar primary" style="width: ${newPct}%"></div>
+          <div class="viewer-type-bar secondary" style="width: ${retPct}%"></div>
+        </div>
+        <div class="viewer-type-footer">
+          <span>New viewers</span>
+          <span>Returning viewers</span>
+        </div>
+      </div>
+
+      <div class="viewer-type-row">
+        <div class="viewer-type-header">
+          <span>${nonPct.toFixed(0)}%</span>
+          <span>${folPct.toFixed(0)}%</span>
+        </div>
+        <div class="viewer-type-bar-wrapper">
+          <div class="viewer-type-bar primary" style="width: ${nonPct}%"></div>
+          <div class="viewer-type-bar secondary" style="width: ${folPct}%"></div>
+        </div>
+        <div class="viewer-type-footer">
+          <span>Non-followers</span>
+          <span>Followers</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderWorldMapAsFallback(data) {
+    const chartData = [['Country', 'Followers']];
+    // Since we don't have lat/long for all countries, use standard region map
+    // This function is only a safety measure
+    const dataTable = google.visualization.arrayToDataTable([['Country', 'Followers'], ['VN', 1]]);
+    const options = { region: 'VN', displayMode: 'regions' };
+    const container = document.getElementById('geoChart');
+    if (container) {
+      const chart = new google.visualization.GeoChart(container);
+      chart.draw(dataTable, options);
+    }
+  }
+
+  function renderCitiesChart(data) {
+    if (!data || data.length === 0) return;
+    const ctx = document.getElementById('citiesChart');
+    if (!ctx) return;
+    if (chartInstances.cities) chartInstances.cities.destroy();
+
+    // Take top 10
+    const top10 = [...data]
+      .sort((a, b) => (b.value || 0) - (a.value || 0))
+      .slice(0, 10);
+
+    chartInstances.cities = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: top10.map(d => d.city || d.label || 'Unknown'),
+        datasets: [{
+          label: 'Followers',
+          data: top10.map(d => d.value),
+          backgroundColor: '#FFAD00',
+          borderRadius: 4
+        }]
+      },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: function (context) {
+                const val = context.parsed.x;
+                const total = data.reduce((sum, d) => sum + (d.value || 0), 0);
+                const pct = ((val / total) * 100).toFixed(1) + '%';
+                return `Followers: ${formatNumber(val)} (${pct})`;
+              }
+            }
+          },
+          datalabels: {
+            anchor: 'end',
+            align: 'right',
+            color: '#161823',
+            font: { weight: 'bold' },
+            formatter: (v) => formatNumber(v)
+          }
+        },
+        scales: {
+          x: {
+            display: false,
+            suggestedMax: Math.max(...top10.map(d => d.value)) * 1.2
+          },
+          y: { grid: { display: false } }
+        }
+      }
+    });
+  }
+
+  function renderTopHourlyChart(data) {
+    if (!data || data.length === 0) return;
+    const ctx = document.getElementById('topHourlyChart');
+    if (!ctx) return;
+    if (chartInstances.topHourly) chartInstances.topHourly.destroy();
+
+    // Get top 5
+    const top5 = [...data].sort((a, b) => b.value - a.value).slice(0, 5);
+
+    chartInstances.topHourly = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: top5.map(d => d.label + ':00'),
+        datasets: [{
+          label: 'Activity Count',
+          data: top5.map(d => d.value),
+          backgroundColor: '#25F4EE',
+          borderRadius: 6
+        }]
+      },
+      options: {
+        indexAxis: 'y', // Horizontal bars
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          datalabels: {
+            anchor: 'end',
+            align: 'right',
+            color: '#161823',
+            font: { weight: 'bold' },
+            formatter: (v) => formatNumber(v)
+          }
+        },
+        scales: {
+          x: { display: false },
+          y: { grid: { display: false } }
+        }
+      }
+    });
+  }
+
+  function renderHourlyActivityTable(data) {
+    if (!data || data.length === 0) {
+      const tbody = document.getElementById('hourlyActivityTableBody');
+      if (tbody) tbody.innerHTML = '<tr><td colspan="4" class="text-center">No data available</td></tr>';
+      return;
+    }
+    window.appState.hourlyActivityData = data; // Store for sorting
+    renderHourlyActivityTableRows(data);
+  }
+
+  function renderHourlyActivityTableRows(data) {
+    const tbody = document.getElementById('hourlyActivityTableBody');
+    if (!tbody) return;
+
+    const totalActivity = data.reduce((sum, item) => sum + (item.value || 0), 0);
+
+    const rowsHtml = data.map((item, index) => {
+      const pct = totalActivity > 0 ? (item.value / totalActivity * 100).toFixed(1) + '%' : '0.0%';
+      return `
+      <tr>
+        <td class="text-center">${index + 1}</td>
+        <td>${formatHour(item.hour)}</td>
+        <td class="text-right font-mono">${formatNumber(item.value)}</td>
+        <td class="text-right font-mono">${pct}</td>
+      </tr>
+    `;
+    }).join('');
+
+    const totalRowHtml = `
+      <tr class="table-total-row">
+        <td colspan="2" class="text-right">Grand Total</td>
+        <td class="text-right font-mono">${formatNumber(totalActivity)}</td>
+        <td class="text-right font-mono">100.0%</td>
+      </tr>
+    `;
+
+    tbody.innerHTML = rowsHtml + totalRowHtml;
+  }
+
+  function renderFollowerActivityHeatmap(pivot) {
+    const tbody = document.getElementById('activityHeatmapBody');
+    if (!tbody || !pivot) return;
+
+    // Find max value for color intensity
+    let maxVal = 0;
+    for (let h in pivot) {
+      for (let d in pivot[h]) {
+        if (pivot[h][d] > maxVal) maxVal = pivot[h][d];
+      }
+    }
+    if (maxVal === 0) maxVal = 1;
+
+    let html = '';
+    for (let h = 0; h < 24; h++) {
+      const row = pivot[h] || { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0 };
+      html += `<tr><td class="hour-label">${h}:00</td>`;
+
+      for (let d = 1; d <= 7; d++) {
+        const val = row[d] || 0;
+        const alpha = (val / maxVal).toFixed(2);
+        // Using TikTok red #FE2C55 with variable alpha
+        const bgColor = `rgba(254, 44, 85, ${alpha})`;
+        const textColor = alpha > 0.5 ? '#fff' : '#161823';
+
+        html += `<td style="background-color: ${bgColor}; color: ${textColor};" title="Value: ${formatNumber(val)}">
+                  ${formatNumber(val)}
+                </td>`;
+      }
+      html += '</tr>';
+    }
+    tbody.innerHTML = html;
+  }
+
+  function renderGenderChart(data) {
+    if (!data || data.length === 0) return;
+
+    const ctx = document.getElementById('genderChart');
+    if (!ctx) return;
+
+    if (chartInstances.gender) {
+      chartInstances.gender.destroy();
+    }
+
+    const totalValue = data.reduce((sum, d) => sum + (d.value || 0), 0);
+
+    chartInstances.gender = new Chart(ctx, {
+      type: 'doughnut',
+      data: {
+        labels: data.map(d => {
+          const lbl = (d.gender || d.label || 'Unknown').toLowerCase();
+          if (lbl.includes('female') || lbl === 'nữ') return 'Female';
+          if (lbl.includes('male') || lbl === 'nam') return 'Male';
+          if (lbl.includes('other') || lbl === 'khác') return 'Other';
+          return lbl.charAt(0).toUpperCase() + lbl.slice(1);
+        }),
+        datasets: [{
+          data: data.map(d => d.percentage || 0),
+          absoluteCounts: data.map(d => d.value || 0),
+          backgroundColor: ['#FE2C55', '#25F4EE', '#FFAD00', '#00D4AA'],
+          borderWidth: 0,
+          hoverOffset: 10
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '75%', // Modern ring look like ref image
+        plugins: {
+          legend: { position: 'bottom' },
+          tooltip: {
+            callbacks: {
+              label: function (context) {
+                const label = context.label || '';
+                const pct = context.parsed.toFixed(2) + '%';
+                const count = context.dataset.absoluteCounts[context.dataIndex];
+                return `${label}: ${pct} (${formatNumber(count)})`;
+              }
+            }
+          },
+          datalabels: {
+            display: function (context) {
+              return context.dataset.data[context.dataIndex] > 0;
+            },
+            color: '#161823',
+            backgroundColor: '#ffffff',
+            borderRadius: 4,
+            padding: 4,
+            font: { weight: 'bold', size: 11 },
+            formatter: (value) => value.toFixed(1) + '%',
+            anchor: 'center',
+            align: 'center'
+          }
+        }
+      },
+      plugins: [{
+        id: 'centerText',
+        beforeDraw: function (chart) {
+          const width = chart.width,
+            height = chart.height,
+            ctx = chart.ctx;
+          ctx.restore();
+
+          // Draw "TOTAL"
+          const fontSize1 = (height / 250).toFixed(2);
+          ctx.font = fontSize1 + "em Inter, sans-serif";
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = "#8A8A8A";
+          const text1 = "TOTAL",
+            textX1 = Math.round((width - ctx.measureText(text1).width) / 2),
+            textY1 = height / 2 - 20;
+          ctx.fillText(text1, textX1, textY1);
+
+          // Draw Total Count
+          const fontSize2 = (height / 110).toFixed(2);
+          ctx.font = "bold " + fontSize2 + "em Inter, sans-serif";
+          ctx.fillStyle = "#161823";
+          const text2 = formatNumber(totalValue),
+            textX2 = Math.round((width - ctx.measureText(text2).width) / 2),
+            textY2 = height / 2 + 15;
+          ctx.fillText(text2, textX2, textY2);
+
+          ctx.save();
+        }
+      }]
+    });
+  }
+
+  function renderContentGenderChart(data) {
+    if (!data || data.length === 0) {
+      // Hide or clear
+      return;
+    }
+
+    const ctx = document.getElementById('contentGenderChart');
+    if (!ctx) return;
+
+    if (chartInstances.genderContent) {
+      chartInstances.genderContent.destroy();
+    }
+
+    const totalValue = data.reduce((sum, d) => sum + (d.value || 0), 0);
+
+    chartInstances.genderContent = new Chart(ctx, {
+      type: 'doughnut',
+      data: {
+        labels: data.map(d => {
+          const lbl = (d.gender || d.label || 'Unknown').toLowerCase();
+          if (lbl.includes('female') || lbl === 'nữ') return 'Female';
+          if (lbl.includes('male') || lbl === 'nam') return 'Male';
+          if (lbl.includes('other') || lbl === 'khác') return 'Other';
+          return lbl.charAt(0).toUpperCase() + lbl.slice(1);
+        }),
+        datasets: [{
+          data: data.map(d => d.value || 0),
+          absoluteCounts: data.map(d => d.value || 0),
+          backgroundColor: ['#FE2C55', '#25F4EE', '#FFAD00', '#00D4AA'],
+          borderWidth: 0,
+          hoverOffset: 10
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '75%',
+        plugins: {
+          legend: { position: 'bottom' },
+          tooltip: {
+            callbacks: {
+              label: function (context) {
+                const label = context.label || '';
+                const val = context.parsed;
+                const pct = totalValue > 0 ? ((val / totalValue) * 100).toFixed(1) + '%' : '0%';
+                return `${label}: ${pct} (${formatNumber(val)})`;
+              }
+            }
+          },
+          datalabels: {
+            display: function (context) {
+              const val = context.dataset.data[context.dataIndex];
+              const pct = totalValue > 0 ? (val / totalValue * 100) : 0;
+              return pct > 5; // Only show if more than 5% to avoid overlapping in tiny slices
+            },
+            color: '#161823',
+            backgroundColor: '#ffffff',
+            borderRadius: 4,
+            padding: 4,
+            font: { weight: 'bold', size: 11 },
+            formatter: (value) => {
+              const pct = totalValue > 0 ? (value / totalValue * 100).toFixed(1) : '0';
+              return pct + '%';
+            },
+            anchor: 'center',
+            align: 'center'
+          }
+        }
+      },
+      plugins: [{
+        id: 'centerTextContent',
+        beforeDraw: function (chart) {
+          const width = chart.width,
+            height = chart.height,
+            ctx = chart.ctx;
+          ctx.restore();
+
+          const fontSize1 = (height / 250).toFixed(2);
+          ctx.font = fontSize1 + "em Inter, sans-serif";
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = "#8A8A8A";
+          const text1 = "VIEWERS",
+            textX1 = Math.round((width - ctx.measureText(text1).width) / 2),
+            textY1 = height / 2 - 20;
+          ctx.fillText(text1, textX1, textY1);
+
+          const fontSize2 = (height / 110).toFixed(2);
+          ctx.font = "bold " + fontSize2 + "em Inter, sans-serif";
+          ctx.fillStyle = "#161823";
+          const text2 = formatNumber(totalValue),
+            textX2 = Math.round((width - ctx.measureText(text2).width) / 2),
+            textY2 = height / 2 + 15;
+          ctx.fillText(text2, textX2, textY2);
+
+          ctx.save();
+        }
+      }]
+    });
+  }
+
+  function renderAgeChart(data) {
+    if (!data || data.length === 0) return;
+
+    const ctx = document.getElementById('ageChart');
+    if (!ctx) return;
+
+    if (chartInstances.age) {
+      chartInstances.age.destroy();
+    }
+
+    chartInstances.age = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: data.map(d => d.age || d.label || 'Unknown'),
+        datasets: [{
+          label: 'Count',
+          data: data.map(d => d.value || 0),
+          backgroundColor: '#FE2C55',
+          borderRadius: 8
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            display: false
+          },
+          tooltip: {
+            callbacks: {
+              label: function (context) {
+                const value = context.parsed.y;
+                const pct = (data[context.dataIndex].percentage || 0).toFixed(1) + '%';
+                return `Count: ${formatNumber(value)} (${pct})`;
+              }
+            }
+          },
+          datalabels: {
+            display: true,
+            anchor: 'end',
+            align: 'top',
+            offset: 4,
+            font: { weight: 'bold', size: 10 },
+            formatter: function (value) { return formatNumber(value); }
+          }
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            ticks: {
+              callback: function (value) {
+                return formatNumber(value);
+              }
+            },
+            grace: '10%'
+          }
+        }
+      }
+    });
+  }
+
+  function renderContentCountriesChart(data) {
+    if (!data || data.length === 0) return;
+    const ctx = document.getElementById('contentCountriesChart');
+    if (!ctx) return;
+    if (chartInstances.countriesContent) chartInstances.countriesContent.destroy();
+
+    // Take top 10 like the Overview one
+    const top10 = [...data]
+      .sort((a, b) => (b.value || 0) - (a.value || 0))
+      .slice(0, 10);
+
+    chartInstances.countriesContent = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: top10.map(d => getFullCountryName(d.country || d.label)),
+        datasets: [{
+          label: 'Viewers',
+          data: top10.map(d => d.value),
+          backgroundColor: '#25F4EE',
+          borderRadius: 4
+        }]
+      },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: function (context) {
+                const val = context.parsed.x;
+                const total = data.reduce((sum, d) => sum + (d.value || 0), 0);
+                const pct = total > 0 ? ((val / total) * 100).toFixed(1) + '%' : '0%';
+                return `Viewers: ${formatNumber(val)} (${pct})`;
+              }
+            }
+          },
+          datalabels: {
+            anchor: 'end',
+            align: 'right',
+            color: '#161823',
+            font: { weight: 'bold' },
+            formatter: (v) => {
+              const total = data.reduce((sum, d) => sum + (d.value || 0), 0);
+              return total > 0 ? ((v / total) * 100).toFixed(1) + '%' : '0%';
+            }
+          }
+        },
+        scales: {
+          x: {
+            display: false,
+            suggestedMax: Math.max(...top10.map(d => d.value)) * 1.2
+          },
+          y: {
+            grid: { display: false },
+            ticks: { font: { weight: 'bold' } }
+          }
+        }
+      }
+    });
+  }
+
+  function renderCountriesChart(data) {
+    if (!data || data.length === 0) return;
+    const ctx = document.getElementById('countriesChart');
+    if (!ctx) return;
+    if (chartInstances.countries) chartInstances.countries.destroy();
+
+    // Take top 10
+    const top10 = [...data]
+      .sort((a, b) => (b.value || 0) - (a.value || 0))
+      .slice(0, 10);
+
+    chartInstances.countries = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: top10.map(d => getFullCountryName(d.country || d.label)),
+        datasets: [{
+          label: 'Followers',
+          data: top10.map(d => d.value),
+          backgroundColor: '#25F4EE',
+          borderRadius: 4
+        }]
+      },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: function (context) {
+                const val = context.parsed.x;
+                const total = data.reduce((sum, d) => sum + (d.value || 0), 0);
+                const pct = ((val / total) * 100).toFixed(1) + '%';
+                return `Followers: ${formatNumber(val)} (${pct})`;
+              }
+            }
+          },
+          datalabels: {
+            anchor: 'end',
+            align: 'right',
+            color: '#161823',
+            font: { weight: 'bold' },
+            formatter: (v) => formatNumber(v)
+          }
+        },
+        scales: {
+          x: {
+            display: false,
+            suggestedMax: Math.max(...top10.map(d => d.value)) * 1.2
+          },
+          y: { grid: { display: false } }
+        }
+      }
+    });
+  }
+
+  function renderHourlyActivityChart(data) {
+    if (!data || data.length === 0) return;
+
+    const ctx = document.getElementById('hourlyActivityChart');
+    if (!ctx) return;
+
+    if (chartInstances.hourly) {
+      chartInstances.hourly.destroy();
+    }
+
+    chartInstances.hourly = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: data.map(d => d.hour + ':00'),
+        datasets: [{
+          label: 'Activity',
+          data: data.map(d => d.count),
+          backgroundColor: '#FFAD00',
+          borderRadius: 8
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            display: false
+          }
+        },
+        scales: {
+          y: {
+            beginAtZero: true
+          }
+        }
+      }
+    });
+  }
+
+  function renderAudienceActivityLineChart(data) {
+    if (!data) return;
+
+    const level = window.appState.drillLevels['audienceActivityLine'];
+    let chartData, labels, values;
+
+    if (level === 'hour') {
+      // Use hourly distribution
+      chartData = data;
+      labels = chartData.map(d => (d.hour !== undefined ? d.hour : d.label) + ':00');
+      values = chartData.map(d => d.count || d.value || 0);
+    } else {
+      // Use daily totals for day/month aggregation
+      const dailyData = (window.appState.dashboardData && window.appState.dashboardData.trends)
+        ? window.appState.dashboardData.trends.dailyActivity
+        : [];
+
+      const aggData = aggregateDataByLevel(dailyData, level);
+      labels = aggData.map(d => level === 'day' ? formatDate(d.date) : d.date);
+      values = aggData.map(d => d.value);
+    }
+
+    adjustChartWidth('audienceActivityLineChart', labels.length, level);
+    const ctx = document.getElementById('audienceActivityLineChart');
+    if (!ctx) return;
+    if (chartInstances.audienceActivityLine) chartInstances.audienceActivityLine.destroy();
+
+    chartInstances.audienceActivityLine = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [{
+          label: 'Followers Activity',
+          data: values,
+          borderColor: '#FFAD00',
+          backgroundColor: 'rgba(255, 173, 0, 0.1)',
+          borderWidth: 3,
+          fill: true,
+          tension: 0.4,
+          pointRadius: PointRadiusForLevel(level),
+          datalabels: {
+            color: '#B47B00', // Darker orange for legibility
+            anchor: 'end',
+            align: 'top',
+            offset: 8,
+            backgroundColor: 'rgba(255, 255, 255, 0.8)',
+            borderRadius: 4,
+            padding: 2
+          }
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            mode: 'index',
+            intersect: false,
+            callbacks: {
+              label: function (context) {
+                let label = context.dataset.label || '';
+                if (label) label += ': ';
+                if (context.parsed.y !== null) label += formatNumber(context.parsed.y);
+                return label;
+              }
+            }
+          },
+          datalabels: {
+            display: true,
+            font: { weight: 'bold', size: 10 },
+            formatter: function (value) { return formatNumber(value); }
+          }
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            grid: { color: '#f0f0f0' },
+            ticks: {
+              callback: function (value) { return formatNumber(value); }
+            },
+            grace: '10%'
+          },
+          x: {
+            grid: { display: false }
+          }
+        }
+      }
+    });
+  }
+
+  // --- SORTING LOGIC ---
+  let sortState = {
+    metricsTable: { column: 0, direction: 'asc' },
+    topVideosTable: { column: 1, direction: 'desc' },
+    hourlyActivityTable: { column: 2, direction: 'desc' }
+  };
+  let currentTableData = []; // For metricsTable
+
+  function sortTable(tableId, colIndex) {
+    let dataToSort = [];
+    if (tableId === 'metricsTable') {
+      dataToSort = currentTableData;
+    } else if (tableId === 'topVideosTable') {
+      dataToSort = window.appState.videoDatasets.contentReport;
+    } else if (tableId === 'topViewsOverviewTable') {
+      dataToSort = window.appState.videoDatasets.overviewTopViews;
+    } else if (tableId === 'topEngOverviewTable') {
+      dataToSort = window.appState.videoDatasets.overviewTopEng;
+    } else if (tableId === 'hourlyActivityTable') {
+      dataToSort = window.appState.hourlyActivityData;
+    }
+
+    if (!dataToSort || dataToSort.length === 0) return;
+
+    // Get current state
+    let state = sortState[tableId] || { column: -1, direction: null };
+
+    // TRI-STATE LOGIC: None -> DESC -> ASC -> None
+    let newDirection = 'desc'; // Default start
+
+    if (state.column === colIndex) {
+      if (state.direction === 'desc') {
+        newDirection = 'asc';
+      } else if (state.direction === 'asc') {
+        newDirection = null; // Back to unsorted
+      }
+    }
+
+    // Update state
+    if (newDirection === null) {
+      state = { column: -1, direction: null }; // Reset
+    } else {
+      state = { column: colIndex, direction: newDirection };
+    }
+    sortState[tableId] = state;
+
+    // If "None", render original unsorted data
+    if (newDirection === null) {
+      if (tableId === 'metricsTable') {
+        renderMetricsTableRows(currentTableData);
+      } else if (tableId === 'topVideosTable') {
+        renderTopVideosTable(window.appState.videoDatasets.contentReport, true);
+      } else if (tableId === 'topViewsOverviewTable') {
+        renderOverviewTopViewsTableRows(window.appState.videoDatasets.overviewTopViews);
+      } else if (tableId === 'topEngOverviewTable') {
+        renderOverviewTopEngTableRows(window.appState.videoDatasets.overviewTopEng);
+      } else if (tableId === 'hourlyActivityTable') {
+        renderHourlyActivityTableRows(window.appState.hourlyActivityData);
+      }
+      updateSortIcons(tableId, colIndex, null);
+      return;
+    }
+
+    // Otherwise sort
+    const sortedData = [...dataToSort].sort((a, b) => {
+      let valA, valB;
+
+      if (tableId === 'metricsTable') {
+        // ... (existing metrics logic)
+        switch (colIndex) {
+          case 0: // Date
+            valA = new Date(a.date).getTime();
+            valB = new Date(b.date).getTime();
+            break;
+          case 1: valA = a.followers; valB = b.followers; break;
+          case 2: valA = a.video_views; valB = b.video_views; break;
+          case 3: valA = a.likes; valB = b.likes; break;
+          case 4: valA = a.comments; valB = b.comments; break;
+          case 5: valA = a.shares; valB = b.shares; break;
+          case 6: valA = a.profile_views; valB = b.profile_views; break;
+          case 7: valA = a.daily_new_followers; valB = b.daily_new_followers; break;
+          default: return 0;
+        }
+      } else if (tableId === 'topVideosTable' || tableId === 'topViewsOverviewTable' || tableId === 'topEngOverviewTable') {
+        // Content Report Mapping
+        // 1: Create Time, 2: Caption, 5: Views, 6: Reach, 7: Likes, 8: Comments, 9: Shares, 10: Total Time
+        switch (colIndex) {
+          case 1: // Create Time
+            valA = new Date(a.create_time).getTime();
+            valB = new Date(b.create_time).getTime();
+            break;
+          case 2: // Caption
+            valA = (a.caption || '').toLowerCase();
+            valB = (b.caption || '').toLowerCase();
+            break;
+          case 5: valA = a.views || a.video_views; valB = b.views || b.video_views; break;
+          case 6: valA = a.reach; valB = b.reach; break;
+          case 7: valA = a.newFollowers || 0; valB = b.newFollowers || 0; break;
+          case 8: valA = a.likes; valB = b.likes; break;
+          case 9: valA = a.comments; valB = b.comments; break;
+          case 10: valA = a.shares; valB = b.shares; break;
+          case 11: // Engagement Rate
+            valA = a.engagement_rate || 0; valB = b.engagement_rate || 0;
+            break;
+          case 12: // Watch Rate (%)
+            valA = a.full_video_watched_rate || 0; valB = b.full_video_watched_rate || 0;
+            break;
+          case 13: // Total Time Watched
+            valA = a.total_time_watched; valB = b.total_time_watched;
+            break;
+          default: return 0;
+        }
+      } else if (tableId === 'hourlyActivityTable') {
+        switch (colIndex) {
+          case 1: valA = parseInt(a.hour || 0); valB = parseInt(b.hour || 0); break;
+          case 2: valA = parseFloat(a.value || 0); valB = parseFloat(b.value || 0); break;
+          case 3: valA = parseFloat(a.value || 0); valB = parseFloat(b.value || 0); break;
+          default: return 0;
+        }
+      }
+
+      if (valA < valB) return state.direction === 'asc' ? -1 : 1;
+      if (valA > valB) return state.direction === 'asc' ? 1 : -1;
+      return 0;
+    });
+
+    // Re-render
+    if (tableId === 'metricsTable') {
+      renderMetricsTableRows(sortedData);
+    } else if (tableId === 'topVideosTable') {
+      renderTopVideosTable(sortedData, true);
+    } else if (tableId === 'topViewsOverviewTable') {
+      renderOverviewTopViewsTableRows(sortedData);
+    } else if (tableId === 'topEngOverviewTable') {
+      renderOverviewTopEngTableRows(sortedData);
+    } else if (tableId === 'hourlyActivityTable') {
+      renderHourlyActivityTableRows(sortedData);
+    }
+
+    updateSortIcons(tableId, colIndex, state.direction);
+  }
+
+  function renderOverviewTopViewsTableRows(data) {
+    const tbody = document.getElementById('topViewsOverviewTableBody');
+    if (tbody) tbody.innerHTML = data.map((video, index) => createVideoRowHtml(video, index)).join('');
+  }
+
+  function renderOverviewTopEngTableRows(data) {
+    const tbody = document.getElementById('topEngOverviewTableBody');
+    if (tbody) tbody.innerHTML = data.map((video, index) => createVideoRowHtml(video, index)).join('');
+  }
+
+  function updateSortIcons(tableId, activeColIndex, direction) {
+    const tableHead = document.querySelector(`#${tableId} thead`);
+    if (!tableHead) return;
+
+    // Find all rows in head (usually just one)
+    const rows = tableHead.querySelectorAll('tr');
+    if (rows.length === 0) return;
+
+    const headers = rows[rows.length - 1].querySelectorAll('th');
+
+    headers.forEach((th, index) => {
+      // Logic: if index matches activeColIndex, set specific class. Else reset.
+      // But we only target the icon <i> within the th
+      const icon = th.querySelector('i');
+      if (icon) {
+        icon.className = 'fas fa-sort'; // Reset to neutral
+        if (index === activeColIndex && direction) {
+          icon.className = direction === 'asc' ? 'fas fa-sort-up' : 'fas fa-sort-down';
+        }
+      }
+    });
+  }
+
+  function renderMetricsTable(data) {
+    currentTableData = data; // Store for sorting
+    renderMetricsTableRows(data);
+  }
+
+  function renderMetricsTableRows(data) {
+    const tbody = document.getElementById('metricsTableBody');
+    if (!tbody) return;
+
+    if (!data || data.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="8" class="text-center">No data available</td></tr>';
+      return;
+    }
+
+    const rowsHtml = data.map(row => `
+      <tr>
+        <td>${formatDate(row.date)}</td>
+        <td class="text-right font-mono">${formatNumber(row.followers)}</td>
+        <td class="text-right font-mono">${formatNumber(row.video_views)}</td>
+        <td class="text-right font-mono">${formatNumber(row.likes)}</td>
+        <td class="text-right font-mono">${formatNumber(row.comments)}</td>
+        <td class="text-right font-mono">${formatNumber(row.shares)}</td>
+        <td class="text-right font-mono">${formatNumber(row.profile_views)}</td>
+        <td class="text-right font-mono ${getRowClass(row.daily_new_followers)}">${formatNumber(row.daily_new_followers)}</td>
+      </tr>
+    `).join('');
+
+    // Calculate totals
+    let tViews = 0, tLikes = 0, tComments = 0, tShares = 0, tProfileViews = 0, tNewFollowers = 0;
+    data.forEach(r => {
+      // Logic for followers total: Show latest value or average? Usually Sum doesn't make sense for snapshots.
+      // But user requested "Grand Total". For snapshot metrics like Total Followers, Sum is wrong.
+      // However, to keep it simple and consistent with user request "Grand Total", we might sum flow metrics and maybe avg or max for stock metrics.
+      // Let's sum flow metrics: Views, Likes, Comments, Shares, Profile Views, New Followers.
+      // For Total Followers (stock), showing the latest value (current state) or blank is better. Let's show blank or latest.
+      // Actually, user said "Grand Total". Let's sum what makes sense to sum.
+
+      tViews += (r.video_views || 0);
+      tLikes += (r.likes || 0);
+      tComments += (r.comments || 0);
+      tShares += (r.shares || 0);
+      tProfileViews += (r.profile_views || 0);
+      tNewFollowers += (r.daily_new_followers || 0);
+    });
+
+    const totalRowHtml = `
+      <tr class="table-total-row">
+        <td class="text-right">Grand Total</td>
+        <td class="text-right font-mono">--</td> 
+        <td class="text-right font-mono">${formatNumber(tViews)}</td>
+        <td class="text-right font-mono">${formatNumber(tLikes)}</td>
+        <td class="text-right font-mono">${formatNumber(tComments)}</td>
+        <td class="text-right font-mono">${formatNumber(tShares)}</td>
+        <td class="text-right font-mono">${formatNumber(tProfileViews)}</td>
+        <td class="text-right font-mono">${formatNumber(tNewFollowers)}</td>
+      </tr>
+    `;
+
+    tbody.innerHTML = rowsHtml + totalRowHtml;
+  }
+
+  // --- UTILITY FUNCTIONS ---
+  function formatNumber(num) {
+    if (num === null || num === undefined || isNaN(num)) return '0';
+    if (num >= 1000000) return (num / 1000000).toFixed(2) + 'M';
+    if (num >= 1000) return (num / 1000).toFixed(2) + 'K';
+    return num.toLocaleString();
+  }
+
+  function formatDate(dateStr) {
+    if (!dateStr) return '';
+    const date = new Date(dateStr);
+    if (isNaN(date.getTime())) return dateStr;
+    return date.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  }
+
+
+  function formatHour(hour) {
+    if (hour === null || hour === undefined) return '';
+    // Ensure 2 digits
+    return (hour < 10 ? '0' + hour : hour) + ':00';
+  }
+
+  function getRowClass(val) {
+    if (val > 0) return 'text-success';
+    if (val < 0) return 'text-danger';
+    return '';
+  }
+
+  function showLoading(isLoading, message = 'Loading data...') {
+    const overlay = document.getElementById('loadingOverlay');
+    if (overlay) {
+      overlay.style.display = isLoading ? 'flex' : 'none';
+      if (isLoading && message) {
+        const p = overlay.querySelector('p');
+        if (p) p.textContent = message;
+      }
+    }
+  }
+
+  function showError(message) {
+    showLoading(false); // CRITICAL: Ensure loader is hidden on error
+    const toast = document.getElementById('toast');
+    if (toast) {
+      toast.textContent = `Error: ${message}`;
+      toast.className = 'toast show error'; // Add error class for styling if needed
+      setTimeout(() => {
+        toast.className = toast.className.replace('show', '');
+      }, 5000);
+    } else {
+      alert(`Error: ${message}`);
+    }
+  }
+
+  function showToast(message, type = 'info') {
+    const toast = document.getElementById('toast');
+    if (!toast) return;
+
+    toast.textContent = message;
+    toast.className = 'toast show';
+
+    if (type === 'error') {
+      toast.style.backgroundColor = '#FE2C55';
+    } else if (type === 'success') {
+      toast.style.backgroundColor = '#00C2B2'; // TikTok Teal equivalent
+    } else {
+      toast.style.backgroundColor = '#333';
+    }
+
+    setTimeout(() => {
+      toast.className = toast.className.replace('show', '');
+    }, 3000);
+  }
+
+  // --- BENCHMARKS MARKET FUNCTIONS ---
+  let benchmarkDataCache = [];
+
+  function initBenchmarks(data) {
+    console.log('[BENCHMARKS] Initializing with', data.length, 'categories');
+    benchmarkDataCache = data;
+
+    // Sort by Category Name initially
+    const sorted = [...benchmarkDataCache].sort((a, b) => a.category.localeCompare(b.category));
+
+    renderBenchmarkTable(sorted);
+    renderBenchmarkCharts(sorted);
+    renderTopCategoryCards(sorted);
+
+    // Setup event listeners for benchmark tab
+    setupBenchmarkListeners();
+  }
+
+  function setupBenchmarkListeners() {
+    // Search
+    const searchInput = document.getElementById('benchmarkSearchInput');
+    if (searchInput) {
+      searchInput.addEventListener('input', (e) => {
+        const query = e.target.value.toLowerCase();
+        const filtered = benchmarkDataCache.filter(item =>
+          item.category.toLowerCase().includes(query)
+        );
+        renderBenchmarkTable(filtered);
+      });
+    }
+
+    // Sort
+    const sortSelect = document.getElementById('benchmarkSortSelect');
+    if (sortSelect) {
+      sortSelect.addEventListener('change', (e) => {
+        const sortBy = e.target.value;
+        let sorted = [...benchmarkDataCache];
+
+        if (sortBy === 'category') {
+          sorted.sort((a, b) => a.category.localeCompare(b.category));
+        } else {
+          sorted.sort((a, b) => b[sortBy] - a[sortBy]);
+        }
+
+        renderBenchmarkTable(sorted);
+      });
+    }
+  }
+
+  function renderBenchmarkTable(data) {
+    const tbody = document.getElementById('benchmarkTableBody');
+    if (!tbody) return;
+
+    if (data.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="9" class="text-center">No categories found matching your search.</td></tr>';
+      return;
+    }
+
+    // Identify Overall Rank for display
+    const rankMapped = [...benchmarkDataCache]
+      .sort((a, b) => b.avgEngagementRate - a.avgEngagementRate)
+      .map((item, idx) => ({ category: item.category, rank: idx + 1 }));
+
+    tbody.innerHTML = data.map(item => {
+      const rank = rankMapped.find(r => r.category === item.category)?.rank || '-';
+      return `
+        <tr>
+          <td class="text-center"><strong>${rank}</strong></td>
+          <td class="category-cell">${formatCategoryName(item.category)}</td>
+          <td class="text-right">${(item.avgEngagementRate * 100).toFixed(2)}%</td>
+          <td class="text-right">${formatNumber(item.avgVideoViews)}</td>
+          <td class="text-right">${formatNumber(item.avgFollowerCount)}</td>
+          <td class="text-right">${(item.avgFollowerGrowth * 100).toFixed(2)}%</td>
+          <td class="text-right">${formatNumber(item.avgLikes)}</td>
+          <td class="text-right">${formatNumber(item.avgComments)}</td>
+          <td class="text-right">${formatNumber(item.avgShares)}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function renderBenchmarkCharts(data) {
+    // 1. Radar Chart: Multi-Metric Comparison (Top 5 by Engagement)
+    const top5 = [...benchmarkDataCache]
+      .sort((a, b) => b.avgEngagementRate - a.avgEngagementRate)
+      .slice(0, 5);
+
+    renderRadarChart(top5);
+
+    // 2. Bubble Chart: Positioning Map
+    renderBubbleChart(benchmarkDataCache);
+  }
+
+  function renderRadarChart(top5) {
+    const ctx = document.getElementById('benchmarkRadarChart');
+    if (!ctx) return;
+
+    if (chartInstances['benchmarkRadar']) chartInstances['benchmarkRadar'].destroy();
+
+    const chartColors = [
+      { border: '#FE2C55', bg: 'rgba(254, 44, 85, 0.1)' },
+      { border: '#25F4EE', bg: 'rgba(37, 244, 238, 0.1)' },
+      { border: '#FFD700', bg: 'rgba(255, 215, 0, 0.1)' },
+      { border: '#00D4AA', bg: 'rgba(0, 212, 170, 0.1)' },
+      { border: '#7C3AED', bg: 'rgba(124, 58, 237, 0.1)' }
+    ];
+
+    chartInstances['benchmarkRadar'] = new Chart(ctx, {
+      type: 'radar',
+      data: {
+        labels: ['Engagement', 'Views', 'Followers', 'Growth', 'Likes', 'Comments'],
+        datasets: top5.map((cat, i) => {
+          const color = chartColors[i % chartColors.length];
+          return {
+            label: formatCategoryName(cat.category),
+            data: [
+              cat.avgEngagementRate * 1000, // Normalized for radar visibility
+              cat.avgVideoViews / 1000,
+              cat.avgFollowerCount / 10000,
+              cat.avgFollowerGrowth * 1000,
+              cat.avgLikes / 200,
+              cat.avgComments / 5
+            ],
+            borderColor: color.border,
+            backgroundColor: color.bg,
+            borderWidth: 2,
+            pointBackgroundColor: color.border
+          };
+        })
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 10 } } },
+          tooltip: { enabled: true }
+        },
+        scales: {
+          r: {
+            beginAtZero: true,
+            ticks: { display: false },
+            grid: { color: 'rgba(0,0,0,0.05)' },
+            angleLines: { color: 'rgba(0,0,0,0.05)' }
+          }
+        }
+      }
+    });
+  }
+
+  function renderBubbleChart(allData) {
+    const ctx = document.getElementById('benchmarkBubbleChart');
+    if (!ctx) return;
+
+    if (chartInstances['benchmarkBubble']) chartInstances['benchmarkBubble'].destroy();
+
+    chartInstances['benchmarkBubble'] = new Chart(ctx, {
+      type: 'bubble',
+      data: {
+        datasets: [{
+          label: 'Market Categories',
+          data: allData.map(cat => ({
+            x: cat.avgEngagementRate * 100,
+            y: cat.avgVideoViews,
+            r: Math.max(5, Math.min(25, Math.sqrt(cat.avgFollowerCount) / 80)),
+            category: cat.category
+          })),
+          backgroundColor: 'rgba(37, 244, 238, 0.6)',
+          borderColor: '#161823',
+          borderWidth: 1
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: function (context) {
+                const d = context.raw;
+                return [
+                  formatCategoryName(d.category),
+                  `Engagement: ${d.x.toFixed(2)}%`,
+                  `Avg Views: ${formatNumber(d.y)}`
+                ];
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            title: { display: true, text: 'Engagement Rate (%)', font: { weight: 'bold' } },
+            grid: { display: false }
+          },
+          y: {
+            title: { display: true, text: 'Average Video Views', font: { weight: 'bold' } },
+            grid: { color: 'rgba(0,0,0,0.05)' }
+          }
+        }
+      }
+    });
+  }
+
+  function renderTopCategoryCards(data) {
+    const top3 = [...data]
+      .sort((a, b) => b.avgEngagementRate - a.avgEngagementRate)
+      .slice(0, 3);
+
+    top3.forEach((cat, i) => {
+      const container = document.getElementById(`topCat${i + 1}`);
+      if (!container) return;
+
+      container.innerHTML = `
+        <div class="rank-indicator">${i + 1}</div>
+        <div class="category-title">${formatCategoryName(cat.category)}</div>
+        <div class="performer-stats">
+          <div class="p-stat">
+            <div class="p-label">Engagement</div>
+            <div class="p-value">${(cat.avgEngagementRate * 100).toFixed(2)}%</div>
+          </div>
+          <div class="p-stat">
+            <div class="p-label">Growth</div>
+            <div class="p-value">${(cat.avgFollowerGrowth * 100).toFixed(2)}%</div>
+            <div class="p-subtext">Avg followers gain</div>
+          </div>
+        </div>
+      `;
+    });
+  }
+
+  function formatCategoryName(str) {
+    if (!str) return 'N/A';
+    return str.split('_').map(word =>
+      word.charAt(0) + word.slice(1).toLowerCase()
+    ).join(' ');
+  }
+
+  // Helper function to format numbers (reuse existing if possible)
+  function formatNumber(num) {
+    if (num === null || num === undefined) return '0';
+    if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
+    if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
+    return num.toLocaleString();
+  }
+</script>

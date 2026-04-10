@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <base target="_top">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            padding: 16px;
+            background: #f5f5f5;
+            font-size: 13px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 8px;
+            padding: 16px;
+            margin-bottom: 12px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+        }
+
+        h3 {
+            font-size: 16px;
+            margin-bottom: 12px;
+            color: #ee4d2d;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .label {
+            font-weight: 600;
+            margin-bottom: 6px;
+            color: #333;
+            font-size: 12px;
+        }
+
+        .required {
+            color: #d93025;
+            font-size: 12px;
+        }
+
+        input[type="date"],
+        input[type="text"],
+        select {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #dadce0;
+            border-radius: 4px;
+            font-size: 13px;
+            margin-bottom: 12px;
+        }
+
+        /* 🆕 Categorized Metrics Styles */
+        .category-group {
+            margin-bottom: 15px;
+            border: 1px solid #e0e0e0;
+            border-radius: 6px;
+            overflow: hidden;
+        }
+
+        .category-header {
+            background: #f8f9fa;
+            padding: 8px 12px;
+            font-weight: 600;
+            font-size: 12px;
+            color: #5f6368;
+            border-bottom: 1px solid #e0e0e0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+        }
+
+        .category-header:hover {
+            background: #f1f3f4;
+        }
+
+        .category-content {
+            padding: 8px;
+            display: none;
+            /* Collapsed by default */
+            background: #fff;
+        }
+
+        .category-content.expanded {
+            display: block;
+        }
+
+        .checkbox-item {
+            display: flex;
+            align-items: flex-start;
+            margin-bottom: 6px;
+            padding: 4px;
+            border-radius: 3px;
+        }
+
+        .checkbox-item:hover {
+            background: #fdf2f0;
+            /* Light orange tint */
+        }
+
+        .checkbox-item input[type="checkbox"] {
+            margin-right: 8px;
+            margin-top: 2px;
+            flex-shrink: 0;
+        }
+
+        .checkbox-item label {
+            font-size: 12px;
+            cursor: pointer;
+            flex: 1;
+            word-break: break-word;
+            line-height: 1.4;
+        }
+
+        .category-actions {
+            font-size: 10px;
+        }
+
+        .category-actions button {
+            background: none;
+            border: none;
+            color: #1a73e8;
+            cursor: pointer;
+            padding: 2px 5px;
+            font-size: 10px;
+            width: auto;
+            margin: 0;
+            font-weight: normal;
+        }
+
+        .toggle-icon {
+            font-size: 10px;
+            color: #888;
+            margin-right: 5px;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            background: #ee4d2d;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+            margin-bottom: 8px;
+        }
+
+        button:hover {
+            background: #d73211;
+        }
+
+        button.secondary {
+            background: #fff;
+            color: #5f6368;
+            border: 1px solid #dadce0;
+        }
+
+        button.secondary:hover {
+            background: #f1f3f4;
+        }
+
+        .global-actions {
+            margin-bottom: 10px;
+        }
+
+        .global-actions button {
+            width: auto;
+            padding: 6px 12px;
+            font-size: 11px;
+            margin-right: 5px;
+            background: #f1f3f4;
+            color: #333;
+            border: 1px solid #dadce0;
+        }
+
+        .global-actions button:hover {
+            background: #e8eaed;
+        }
+
+        .info-box {
+            background: #e8f0fe;
+            border-left: 3px solid #1a73e8;
+            padding: 10px;
+            margin-bottom: 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            color: #174ea6;
+        }
+
+        #loading {
+            text-align: center;
+            padding: 20px;
+            display: none;
+        }
+
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #ee4d2d;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 12px;
+        }
+
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="info-box">
+        ℹ️ <strong>Shopee Escrow Details (PnL Focused)</strong><br>
+        116 Fields organized by PnL category.<br>
+        Expand categories to select specific fields.
+    </div>
+
+    <div class="container">
+        <h3>📅 Date Range</h3>
+        <div class="label">Start Date <span class="required">*</span></div>
+        <input type="date" id="startDate" required>
+
+        <div class="label">End Date <span class="required">*</span></div>
+        <input type="date" id="endDate" required>
+    </div>
+
+    <div class="container">
+        <h3>📝 Sheet Name</h3>
+        <div class="label">Target Sheet Name <span class="required">*</span></div>
+        <input type="text" id="sheetName" value="get_escrow_detail" placeholder="e.g., get_escrow_detail" required>
+        <div style="font-size: 11px; color: #5f6368;">
+            ℹ️ If sheet exists, data will be appended. If not, it will be created.
+        </div>
+    </div>
+
+    <div class="container">
+        <h3>📈 Metrics (Fields)</h3>
+
+        <div class="global-actions">
+            <button onclick="expandAllCategories()">Expand All</button>
+            <button onclick="collapseAllCategories()">Collapse All</button>
+            <button onclick="selectAllGlobal()">Select All</button>
+            <button onclick="deselectAllGlobal()">Deselect All</button>
+        </div>
+
+        <div id="metricsContainer"></div>
+    </div>
+
+    <div class="container">
+        <h3>⏰ Auto Refresh Schedule</h3>
+        <div class="label">Frequency</div>
+        <select id="autoRefreshFreq">
+            <option value="">-- No Auto Refresh --</option>
+            <option value="1_hour">Every 1 Hour</option>
+            <option value="3_hours">Every 3 Hours</option>
+            <option value="6_hours">Every 6 Hours</option>
+            <option value="12_hours">Every 12 Hours</option>
+            <option value="daily_2am">Daily at 2:00 AM</option>
+        </select>
+    </div>
+
+    <button id="submitBtn" onclick="submitFetch()">🚀 Fetch Escrow Details</button>
+
+    <div style="display: flex; gap: 8px;">
+        <button class="secondary" onclick="clearData()">🗑️ Clear Data</button>
+        <button class="secondary" onclick="stopAutoSync()">⏹️ Stop Auto Sync</button>
+    </div>
+
+    <div id="loading">
+        <div class="spinner"></div>
+        <div id="loadingText">Processing...</div>
+    </div>
+
+    <div id="statusMessage" style="margin-top: 10px; font-size: 12px; text-align: center;"></div>
+
+    <script>
+        // 🆕 Metrics grouping logic for PnL
+        const METRICS_CONFIG = [
+            {
+                name: "1. Order & Item Identity",
+                fields: [
+                    'order_sn', 'create_time', 'update_time', 'order_status',
+                    'item_id', 'item_name', 'item_sku',
+                    'is_main_item',
+                    'quantity_purchased', 'activity_type', 'activity_id'
+                ]
+            },
+            {
+                name: "2. Revenue (Gross)",
+                fields: [
+                    'original_price', 'original_price_pri', 'selling_price', 'discounted_price',
+                    'order_original_price',
+                    'buyer_total_amount', 'buyer_payment_method'
+                ]
+            },
+            {
+                name: "3. Discounts & Vouchers",
+                fields: [
+                    'seller_discount', 'order_seller_discount',
+                    'voucher_from_seller', 'seller_voucher_code', 'voucher_from_shopee',
+                    'discount_from_voucher_seller', 'discount_from_voucher_shopee',
+                    'credit_card_promotion'
+                ]
+            },
+            {
+                name: "4. Shipping & Logistics",
+                fields: [
+                    'buyer_paid_shipping_fee', 'actual_shipping_fee', 'estimated_shipping_fee',
+                    'final_shipping_fee', 'shopee_shipping_rebate'
+                ]
+            },
+            {
+                name: "5. Fees (Expenses)",
+                fields: [
+                    'commission_fee', 'service_fee',
+                    'seller_transaction_fee',
+                    'ams_commission_fee', 'order_ams_commission_fee',
+                    'credit_card_transaction_fee',
+                    'payment_promotion'
+                ]
+            },
+            {
+                name: "6. Taxes",
+                fields: [
+                    'tax_registration_code'
+                ]
+            },
+            {
+                name: "7. Returns & Adjustments",
+                fields: [
+                    'seller_return_refund', 'final_return_to_seller_shipping_fee', 'drc_adjustable_refund'
+                ]
+            },
+            {
+                name: "9. Net Settlement (PnL)",
+                fields: [
+                    'escrow_amount', 'escrow_amount_after_adjustment',
+                    'cost_of_goods_sold', 'original_cost_of_goods_sold'
+                ]
+            }
+        ];
+
+        window.onload = function () {
+            const today = new Date();
+            const fifteenDaysAgo = new Date(today.getTime() - (15 * 24 * 60 * 60 * 1000));
+
+            // ✅ FIX: Use local YYYY-MM-DD string instead of valueAsDate to avoid UTC offset
+            const toDateStr = today.getFullYear() + '-' + ('0' + (today.getMonth() + 1)).slice(-2) + '-' + ('0' + today.getDate()).slice(-2);
+            const fromDateStr = fifteenDaysAgo.getFullYear() + '-' + ('0' + (fifteenDaysAgo.getMonth() + 1)).slice(-2) + '-' + ('0' + fifteenDaysAgo.getDate()).slice(-2);
+
+            document.getElementById('endDate').value = toDateStr;
+            document.getElementById('startDate').value = fromDateStr;
+
+            renderMetrics();
+        };
+
+        function renderMetrics() {
+            const container = document.getElementById('metricsContainer');
+            container.innerHTML = '';
+
+            METRICS_CONFIG.forEach((cat, index) => {
+                const groupDiv = document.createElement('div');
+                groupDiv.className = 'category-group';
+
+                // Header
+                const headerDiv = document.createElement('div');
+                headerDiv.className = 'category-header';
+                headerDiv.onclick = () => toggleCategory(index);
+                headerDiv.innerHTML = `
+                    <span><span class="toggle-icon">▶</span> ${cat.name}</span>
+                    <div class="category-actions">
+                        <button onclick="event.stopPropagation(); selectCategory(${index}, true)">All</button> | 
+                        <button onclick="event.stopPropagation(); selectCategory(${index}, false)">None</button>
+                    </div>
+                `;
+
+                // Content
+                const contentDiv = document.createElement('div');
+                contentDiv.className = 'category-content';
+                contentDiv.id = 'cat-content-' + index;
+                // Expanded by default for first 2 categories
+                if (index < 2) {
+                    contentDiv.classList.add('expanded');
+                    headerDiv.querySelector('.toggle-icon').innerText = '▼';
+                }
+
+                cat.fields.forEach(field => {
+                    const itemDiv = document.createElement('div');
+                    itemDiv.className = 'checkbox-item';
+
+                    const checkbox = document.createElement('input');
+                    checkbox.type = 'checkbox';
+                    checkbox.className = 'metric-checkbox';
+                    checkbox.value = field;
+                    checkbox.checked = true; // Default checked
+                    checkbox.id = 'cb_' + field;
+
+                    const label = document.createElement('label');
+                    label.htmlFor = 'cb_' + field;
+                    label.innerText = field;
+
+                    itemDiv.appendChild(checkbox);
+                    itemDiv.appendChild(label);
+                    contentDiv.appendChild(itemDiv);
+                });
+
+                groupDiv.appendChild(headerDiv);
+                groupDiv.appendChild(contentDiv);
+                container.appendChild(groupDiv);
+            });
+        }
+
+        function toggleCategory(index) {
+            const content = document.getElementById('cat-content-' + index);
+            const icon = content.previousElementSibling.querySelector('.toggle-icon');
+
+            if (content.classList.contains('expanded')) {
+                content.classList.remove('expanded');
+                icon.innerText = '▶';
+            } else {
+                content.classList.add('expanded');
+                icon.innerText = '▼';
+            }
+        }
+
+        function expandAllCategories() {
+            document.querySelectorAll('.category-content').forEach(el => {
+                el.classList.add('expanded');
+                el.previousElementSibling.querySelector('.toggle-icon').innerText = '▼';
+            });
+        }
+
+        function collapseAllCategories() {
+            document.querySelectorAll('.category-content').forEach(el => {
+                el.classList.remove('expanded');
+                el.previousElementSibling.querySelector('.toggle-icon').innerText = '▶';
+            });
+        }
+
+        function selectCategory(index, check) {
+            const content = document.getElementById('cat-content-' + index);
+            const checkboxes = content.querySelectorAll('input[type="checkbox"]');
+            checkboxes.forEach(cb => cb.checked = check);
+        }
+
+        function selectAllGlobal() {
+            document.querySelectorAll('.metric-checkbox').forEach(cb => cb.checked = true);
+        }
+
+        function deselectAllGlobal() {
+            document.querySelectorAll('.metric-checkbox').forEach(cb => cb.checked = false);
+        }
+
+        function submitFetch() {
+            const startDate = document.getElementById('startDate').value;
+            const endDate = document.getElementById('endDate').value;
+            const sheetName = document.getElementById('sheetName').value;
+            const autoRefresh = document.getElementById('autoRefreshFreq').value;
+
+            const selectedMetrics = Array.from(document.querySelectorAll('.metric-checkbox:checked')).map(cb => cb.value);
+
+            if (!startDate || !endDate) {
+                alert('Please select a date range.');
+                return;
+            }
+            if (!sheetName) {
+                alert('Please enter a sheet name.');
+                return;
+            }
+            if (selectedMetrics.length === 0) {
+                alert('Please select at least one metric.');
+                return;
+            }
+
+            showLoading('Fetching data... Check Sheet for progress.');
+
+            const config = {
+                startDate: startDate,
+                endDate: endDate,
+                sheetName: sheetName,
+                metrics: selectedMetrics,
+                autoRefresh: autoRefresh
+            };
+
+            google.script.run
+                .withSuccessHandler(onFetchSuccess)
+                .withFailureHandler(onFetchFailure)
+                .processSidebarRequest(config);
+        }
+
+        function clearData() {
+            if (confirm('Are you sure you want to clear all data in the target sheet?')) {
+                showLoading('Clearing data...');
+                google.script.run
+                    .withSuccessHandler(onSuccess)
+                    .withFailureHandler(onFetchFailure)
+                    .clearEscrowAllData();
+            }
+        }
+
+        function stopAutoSync() {
+            if (confirm('Stop all auto-sync triggers?')) {
+                showLoading('Stopping auto-sync...');
+                google.script.run
+                    .withSuccessHandler(onSuccess)
+                    .withFailureHandler(onFetchFailure)
+                    .removeEscrowAutoSync();
+            }
+        }
+
+        function showLoading(msg) {
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('loadingText').innerText = msg;
+            document.getElementById('submitBtn').disabled = true;
+            document.getElementById('statusMessage').innerText = '';
+        }
+
+        function hideLoading() {
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('submitBtn').disabled = false;
+        }
+
+        function onFetchSuccess(response) {
+            hideLoading();
+            document.getElementById('statusMessage').innerText = response;
+            // alert(response); // Removed blocking popup
+        }
+
+        function onSuccess(response) {
+            hideLoading();
+            // alert('Success'); // Removed blocking popup
+        }
+
+        function onFetchFailure(error) {
+            hideLoading();
+            alert('Error: ' + error.message);
+        }
+    </script>
+</body>
+
+</html>

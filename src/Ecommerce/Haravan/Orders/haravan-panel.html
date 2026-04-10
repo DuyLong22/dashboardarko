@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      padding: 16px;
+      background: #f5f5f5;
+      font-size: 13px;
+    }
+    
+    .container {
+      background: white;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 12px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    
+    h3 {
+      font-size: 16px;
+      margin-bottom: 12px;
+      color: #1a73e8;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    
+    .label {
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: #333;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    
+    .required {
+      color: #d93025;
+      font-size: 12px;
+    }
+    
+    .optional {
+      color: #5f6368;
+      font-size: 11px;
+      font-weight: normal;
+    }
+    
+    .auto-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 3px 8px;
+      border-radius: 12px;
+      font-size: 10px;
+      font-weight: 600;
+      margin-left: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    
+    .auto-badge::before {
+      content: "✨";
+      font-size: 11px;
+    }
+    
+    input[type="date"],
+    select {
+      width: 100%;
+      padding: 8px;
+      border: 1px solid #dadce0;
+      border-radius: 4px;
+      font-size: 13px;
+      margin-bottom: 12px;
+    }
+    
+    select[multiple] {
+      height: 150px;
+    }
+    
+    .checkbox-group {
+      max-height: 200px;
+      overflow-y: auto;
+      border: 1px solid #dadce0;
+      border-radius: 4px;
+      padding: 8px;
+      margin-bottom: 12px;
+      background: #fafafa;
+    }
+    
+    .checkbox-item {
+      display: flex;
+      align-items: flex-start;
+      margin-bottom: 8px;
+      padding: 6px;
+      border-radius: 3px;
+      transition: background 0.2s;
+    }
+    
+    .checkbox-item:hover {
+      background: #e8f0fe;
+    }
+    
+    .checkbox-item input[type="checkbox"] {
+      margin-right: 8px;
+      margin-top: 2px;
+      flex-shrink: 0;
+    }
+    
+    .checkbox-item label {
+      font-size: 12px;
+      cursor: pointer;
+      flex: 1;
+    }
+    
+    .tooltip {
+      color: #5f6368;
+      cursor: help;
+      font-size: 11px;
+      display: block;
+      margin-top: 2px;
+      line-height: 1.4;
+    }
+    
+    button {
+      width: 100%;
+      padding: 12px;
+      background: #1a73e8;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    
+    button:hover {
+      background: #1557b0;
+    }
+    
+    button:disabled {
+      background: #dadce0;
+      cursor: not-allowed;
+    }
+    
+    .info-box {
+      background: #e8f0fe;
+      border-left: 3px solid #1a73e8;
+      padding: 10px;
+      margin-bottom: 12px;
+      border-radius: 4px;
+      font-size: 12px;
+      color: #174ea6;
+    }
+    
+    .warning-box {
+      background: #fef7e0;
+      border-left: 3px solid #f9ab00;
+      padding: 10px;
+      margin-bottom: 12px;
+      border-radius: 4px;
+      font-size: 12px;
+      color: #b06000;
+    }
+    
+    .success-box {
+      background: #e6f4ea;
+      border-left: 3px solid #1e8e3e;
+      padding: 10px;
+      margin-bottom: 12px;
+      border-radius: 4px;
+      font-size: 12px;
+      color: #137333;
+    }
+    
+    .error-box {
+      background: #fce8e6;
+      border-left: 3px solid #d93025;
+      padding: 10px;
+      margin-bottom: 12px;
+      border-radius: 4px;
+      font-size: 12px;
+      color: #c5221f;
+    }
+    
+    .magic-box {
+      background: linear-gradient(135deg, #667eea20 0%, #764ba220 100%);
+      border-left: 3px solid #667eea;
+      padding: 12px;
+      margin-bottom: 12px;
+      border-radius: 4px;
+      font-size: 12px;
+      color: #4c5fd5;
+      animation: pulse 2s ease-in-out infinite;
+    }
+    
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.8; }
+    }
+    
+    .magic-box strong {
+      color: #667eea;
+    }
+    
+    #loading {
+      text-align: center;
+      padding: 20px;
+      display: none;
+    }
+    
+    .spinner {
+      border: 3px solid #f3f3f3;
+      border-top: 3px solid #1a73e8;
+      border-radius: 50%;
+      width: 40px;
+      height: 40px;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 12px;
+    }
+    
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    
+    .select-all-btn {
+      background: #f1f3f4;
+      color: #202124;
+      padding: 6px 12px;
+      font-size: 11px;
+      margin-bottom: 8px;
+      width: auto;
+      display: inline-block;
+      margin-right: 4px;
+    }
+    
+    .select-all-btn:hover {
+      background: #e8eaed;
+    }
+    
+    .hidden {
+      display: none;
+    }
+    
+    .field-group {
+      margin-bottom: 16px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid #e0e0e0;
+    }
+    
+    .field-group:last-child {
+      border-bottom: none;
+    }
+    
+    .stats-preview {
+      background: #f8f9fa;
+      border-radius: 4px;
+      padding: 8px;
+      margin-top: 8px;
+      font-size: 11px;
+      color: #5f6368;
+    }
+  </style>
+</head>
+<body>
+  <div class="info-box">
+    📥 <strong>Haravan Orders Sync</strong><br>
+    Fetch orders from Haravan via API with flexible field selection.<br>
+    <br>
+    💡 <strong>Tip:</strong> Use auto-refresh to keep data up-to-date with Rolling 30-Day Window
+  </div>
+  <!-- DATE RANGE -->
+  <div class="container">
+    <h3>📅 Date Range</h3>
+   
+    <div class="label">Date Field <span class="required">*</span></div>
+    <select id="dateField">
+      <option value="created_at">Created At (Order creation date)</option>
+      <option value="updated_at">Updated At (Last modified date)</option>
+      <option value="processed_at">Processed At (Import date)</option>
+    </select>
+   
+    <div class="label">Start Date <span class="required">*</span></div>
+    <input type="date" id="startDate" required>
+   
+    <div class="label">End Date <span class="required">*</span></div>
+    <input type="date" id="endDate" required>
+  </div>
+  <!-- SHEET NAME -->
+  <div class="container">
+    <h3>📄 Sheet Name</h3>
+    <div class="label">Custom Sheet Name <span class="required">*</span></div>
+    <input
+      type="text"
+      id="sheetName"
+      placeholder="e.g., Haravan_Orders, Orders_December_2024"
+      required
+    >
+    <div class="tooltip">
+      ℹ️ Enter a unique name for your sheet. If exists, will be overwritten.
+    </div>
+  </div>
+  <!-- FILTERS -->
+  <div class="container">
+    <h3>🔍 Filters (Optional)</h3>
+   
+    <div id="filtersContent"></div>
+  </div>
+  <!-- FIELD SELECTION -->
+  <div class="container">
+    <h3>📋 Select Fields <span class="required">*</span></h3>
+   
+    <button class="select-all-btn" onclick="selectAllFields()">Select All</button>
+    <button class="select-all-btn" onclick="deselectAllFields()">Deselect All</button>
+    <button class="select-all-btn" onclick="selectRecommended()">Recommended Set</button>
+   
+    <div id="fieldsContent" class="checkbox-group"></div>
+  </div>
+  <!-- SUBMIT -->
+  <button id="submitBtn" onclick="submitFetch()">🚀 Fetch Orders</button>
+  <div id="loading">
+    <div class="spinner"></div>
+    <div>Fetching orders from Haravan API...</div>
+    <div style="font-size: 11px; color: #5f6368; margin-top: 8px;">This may take a few minutes</div>
+  </div>
+  <div id="result"></div>
+  <script>
+    let availableFields = {};
+    let filterOptions = {};
+   
+    // Load field definitions
+    google.script.run
+      .withSuccessHandler(function(fields) {
+        availableFields = fields;
+        renderFields();
+      })
+      .getAvailableFields();
+   
+    // Load filter options
+    google.script.run
+      .withSuccessHandler(function(filters) {
+        filterOptions = filters;
+        renderFilters();
+      })
+      .getFilterOptions();
+   
+    // Set default dates (last 30 days)
+    window.onload = function() {
+      const today = new Date();
+      const thirtyDaysAgo = new Date(today);
+      thirtyDaysAgo.setDate(today.getDate() - 30);
+     
+      document.getElementById('endDate').valueAsDate = today;
+      document.getElementById('startDate').valueAsDate = thirtyDaysAgo;
+    };
+   
+    // Render filters
+    function renderFilters() {
+      const content = document.getElementById('filtersContent');
+      content.innerHTML = '';
+     
+      Object.entries(filterOptions).forEach(([key, config]) => {
+        const div = document.createElement('div');
+        div.style.marginBottom = '16px';
+       
+        const label = document.createElement('div');
+        label.className = 'label';
+        label.textContent = config.label;
+        div.appendChild(label);
+       
+        const checkboxGroup = document.createElement('div');
+        checkboxGroup.className = 'checkbox-group';
+        checkboxGroup.style.maxHeight = '150px';
+       
+        config.options.forEach(option => {
+          const item = document.createElement('div');
+          item.className = 'checkbox-item';
+         
+          const input = document.createElement('input');
+          input.type = config.type === 'radio' ? 'radio' : 'checkbox';
+          input.id = `filter_${key}_${option.value}`;
+          input.value = option.value;
+          input.name = config.type === 'radio' ? `filter_${key}` : '';
+          input.dataset.filterKey = key;
+         
+          if (config.default === option.value) {
+            input.checked = true;
+          }
+         
+          const itemLabel = document.createElement('label');
+          itemLabel.htmlFor = input.id;
+          itemLabel.textContent = option.label;
+         
+          item.appendChild(input);
+          item.appendChild(itemLabel);
+          checkboxGroup.appendChild(item);
+        });
+       
+        div.appendChild(checkboxGroup);
+        content.appendChild(div);
+      });
+    }
+   
+    // Render fields
+    function renderFields() {
+      const content = document.getElementById('fieldsContent');
+      content.innerHTML = '';
+     
+      Object.entries(availableFields).forEach(([categoryKey, category]) => {
+        // Category header
+        const categoryDiv = document.createElement('div');
+        categoryDiv.className = 'field-category';
+        categoryDiv.textContent = category.label;
+        content.appendChild(categoryDiv);
+       
+        // Fields in category
+        category.fields.forEach(field => {
+          const item = document.createElement('div');
+          item.className = 'checkbox-item';
+         
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.id = `field_${field.key}`;
+          checkbox.value = field.key;
+          checkbox.className = 'field-checkbox';
+          checkbox.dataset.category = categoryKey;
+         
+          const label = document.createElement('label');
+          label.htmlFor = checkbox.id;
+          label.innerHTML = `<strong>${field.label}</strong><span class="tooltip">${field.key}</span>`;
+         
+          item.appendChild(checkbox);
+          item.appendChild(label);
+          content.appendChild(item);
+        });
+      });
+    }
+   
+    // Select all fields
+    function selectAllFields() {
+      document.querySelectorAll('.field-checkbox').forEach(cb => cb.checked = true);
+    }
+   
+    // Deselect all fields
+    function deselectAllFields() {
+      document.querySelectorAll('.field-checkbox').forEach(cb => cb.checked = false);
+    }
+   
+    // Select recommended fields
+    function selectRecommended() {
+      deselectAllFields();
+     
+      const recommended = [
+      // Basic info
+      'id', 'order_number', 'created_at', 'updated_at',
+      // Status
+      'financial_status', 'fulfillment_status', 'confirmed_status',
+      'closed_status', 'cancelled_status', 'cancel_reason',
+      // Pricing
+      'total_price', 'subtotal_price', 'total_discounts', 'total_tax',
+      'total_line_items_price', 'currency',
+      // Customer
+      'customer.id',
+      'user_id', 'customer.last_order_name',
+      // Address
+      'shipping_address.country', 'shipping_address.province',
+      'shipping_address.district', 'shipping_address.ward',
+      // Line Items (each product = separate row)
+      'line_item.sku', 'line_item.title',
+      'line_item.name', 'line_item.variant_title', 'line_item.quantity',
+      'line_item.price', 'line_item.price_original',
+      'line_item.image_src',
+      // Source
+      'source', 'gateway', 'gateway_code', 'tags',
+      'utm_source', 'utm_medium', 'utm_campaign'
+    ];
+     
+      recommended.forEach(fieldKey => {
+        const checkbox = document.getElementById(`field_${fieldKey}`);
+        if (checkbox) checkbox.checked = true;
+      });
+    }
+   
+    // Submit fetch
+    function submitFetch() {
+      const startDate = document.getElementById('startDate').value;
+      const endDate = document.getElementById('endDate').value;
+      const dateField = document.getElementById('dateField').value;
+      const sheetName = document.getElementById('sheetName').value.trim();
+     
+      // Validate
+      if (!startDate || !endDate || !sheetName) {
+        showError('Please fill in all required fields');
+        return;
+      }
+     
+      // Get selected fields
+      const selectedFields = Array.from(document.querySelectorAll('.field-checkbox:checked'))
+        .map(cb => cb.value);
+     
+      if (selectedFields.length === 0) {
+        showError('Please select at least one field');
+        return;
+      }
+     
+      // Get filters
+      const filters = {};
+     
+      Object.keys(filterOptions).forEach(key => {
+        const config = filterOptions[key];
+       
+        if (config.type === 'radio') {
+          const selected = document.querySelector(`input[name="filter_${key}"]:checked`);
+          if (selected) {
+            filters[key] = selected.value;
+          }
+        } else {
+          const selected = Array.from(document.querySelectorAll(`input[data-filter-key="${key}"]:checked`))
+            .map(cb => cb.value);
+          if (selected.length > 0) {
+            filters[key] = selected;
+          }
+        }
+      });
+     
+      const params = {
+        startDate,
+        endDate,
+        dateField,
+        filters,
+        selectedFields,
+        sheetName,
+        updateMode: 'normal'
+      };
+     
+      console.log('Submitting:', params);
+     
+      // Show loading
+      document.getElementById('submitBtn').disabled = true;
+      document.getElementById('loading').style.display = 'block';
+      document.getElementById('result').innerHTML = '';
+     
+      // Call server
+      google.script.run
+        .withSuccessHandler(onSuccess)
+        .withFailureHandler(onError)
+        .fetchHaravanOrdersFromSidebar(params);
+    }
+   
+    function onSuccess(response) {
+      document.getElementById('submitBtn').disabled = false;
+      document.getElementById('loading').style.display = 'none';
+     
+      if (response.success) {
+        let statsHTML = '';
+        if (response.stats) {
+          statsHTML = `
+            <div style="background: #f8f9fa; border-radius: 4px; padding: 8px; margin-top: 8px; font-size: 11px;">
+              📊 Stats:<br>
+              • Orders: ${response.stats.orders}<br>
+              • Pages: ${response.stats.pages}<br>
+              • Fetch Time: ${response.stats.fetchTime}s<br>
+              • Write Time: ${response.stats.writeTime}s<br>
+              • Total Time: ${response.stats.totalTime}s
+            </div>
+          `;
+        }
+       
+        document.getElementById('result').innerHTML =
+          `<div class="success-box">
+            ✅ <strong>Success!</strong><br>
+            ${response.message}<br>
+            Sheet: <strong>${response.sheetName}</strong>
+            ${statsHTML}
+          </div>`;
+      } else {
+        document.getElementById('result').innerHTML =
+          `<div class="error-box">
+            ❌ <strong>Error</strong><br>
+            ${response.message}
+          </div>`;
+      }
+    }
+   
+    function onError(error) {
+      document.getElementById('submitBtn').disabled = false;
+      document.getElementById('loading').style.display = 'none';
+     
+      document.getElementById('result').innerHTML =
+        `<div class="error-box">
+          ❌ <strong>Error</strong><br>
+          ${error.message || error}
+        </div>`;
+    }
+   
+    function showError(message) {
+      document.getElementById('result').innerHTML =
+        `<div class="error-box">⚠️ ${message}</div>`;
+    }
+  </script>
+</body>
+</html>

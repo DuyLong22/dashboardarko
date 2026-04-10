@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Arkopharma Stock Tracking</title>
+    <link rel="icon" type="image/png" href="https://theme.hstatic.net/200000563687/1000988009/14/logo.png">
+
+    <!-- Fonts -->
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Montserrat:wght@600;700&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
+    <script src="https://www.gstatic.com/charts/loader.js"></script>
+
+    <!-- Custom CSS -->
+    <?!= include('CSS') ?>
+</head>
+
+<body>
+    <!-- Loading Overlay (Preserved) -->
+    <div id="loadingOverlay" class="loading-overlay">
+        <div class="spinner"></div>
+        <p>Đang tải dữ liệu...</p>
+    </div>
+
+    <!-- SIDEBAR: 60px fixed -->
+    <div class="sidebar">
+        <img src="https://theme.hstatic.net/200000563687/1000988009/14/logo.png" alt="Arkopharma"
+            style="width: 40px; border-radius: 8px;">
+    </div>
+
+    <!-- MAIN CONTENT: margin-left 60px -->
+    <div class="main-content">
+
+        <!-- HEADER: Filters inline -->
+        <div class="header">
+            <div class="header-left">
+                <h2>📊 Arkopharma Stock Tracking</h2>
+            </div>
+
+            <div class="header-filters">
+                <!-- Date Filter -->
+                <div class="filter-group">
+                    <label>THỜI GIAN</label>
+                    <!-- Wrapper for DatePicker logic -->
+                    <div class="date-range-picker" id="dateRangePicker">
+                        <input type="hidden" id="startDate">
+                        <input type="hidden" id="endDate">
+
+                        <div class="date-trigger" id="dateTrigger">
+                            <i class="far fa-calendar-alt"></i>
+                            <span id="dateRangeText">All Time</span>
+                            <i class="fas fa-chevron-down"></i>
+                        </div>
+
+                        <!-- Date Popup (Preserved Internal Structure) -->
+                        <div class="date-popup" id="datePopup">
+                            <div class="date-popup-body">
+                                <div class="date-sidebar">
+                                    <div class="quick-option active" data-range="allTime">All Time</div>
+                                    <div class="quick-option" data-range="today">Today</div>
+                                    <div class="quick-option" data-range="yesterday">Yesterday</div>
+                                    <div class="quick-option" data-range="last7">Last 7 Days</div>
+                                    <div class="quick-option" data-range="last30">Last 30 Days</div>
+                                    <div class="quick-option" data-range="thisMonth">This Month</div>
+                                    <div class="quick-option" data-range="lastMonth">Last Month</div>
+                                    <div class="quick-option" data-range="custom">Custom</div>
+                                </div>
+                                <div class="calendar-section">
+                                    <div class="calendar-header">
+                                        <button class="nav-btn prev-month"><i class="fas fa-chevron-left"></i></button>
+                                        <div class="month-label" id="monthLabelLeft">--</div>
+                                        <div class="month-label" id="monthLabelRight">--</div>
+                                        <button class="nav-btn next-month"><i class="fas fa-chevron-right"></i></button>
+                                    </div>
+                                    <div class="calendars-container">
+                                        <div class="calendar-wrapper" id="calendarLeft">
+                                            <div class="weekdays">
+                                                <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+                                            </div>
+                                            <div class="days-grid" id="daysLeft"></div>
+                                        </div>
+                                        <div class="calendar-wrapper" id="calendarRight">
+                                            <div class="weekdays">
+                                                <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+                                            </div>
+                                            <div class="days-grid" id="daysRight"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="date-footer">
+                                <div class="selected-text" id="selectedDaysText">Selected: 0 Days</div>
+                                <div class="footer-actions">
+                                    <button class="btn-cancel" id="dateCancelBtn">Cancel</button>
+                                    <button class="btn-apply-picker" id="dateApplyBtn">Apply</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Product Filter -->
+                <div class="filter-group">
+                    <label>SẢN PHẨM</label>
+                    <div class="filter-container">
+                        <button class="filter-btn" id="productFilter">
+                            <div class="text-wrapper"
+                                style="display:flex; flex-direction:column; align-items:flex-start; line-height:1.2;">
+                                <span class="filter-label-text" style="font-size:10px; opacity:0.7;">Chọn sản
+                                    phẩm</span>
+                                <span class="filter-selected" id="selectedCount" style="font-weight:600;">Tất cả</span>
+                            </div>
+                            <span class="filter-icon">▼</span>
+                        </button>
+                        <!-- Product Dropdown -->
+                        <div class="product-dropdown" id="productDropdown">
+                            <div class="dropdown-header">
+                                <h4>SẢN PHẨM</h4>
+                            </div>
+                            <div class="dropdown-body">
+                                <div class="search-box">
+                                    <input type="text" id="dropdownProductSearch" placeholder="Tìm kiếm sản phẩm...">
+                                    <span class="search-icon">🔍</span>
+                                </div>
+                                <div class="select-all">
+                                    <input type="checkbox" id="selectAllProducts">
+                                    <label for="selectAllProducts"><span class="checkbox-custom"></span><span>Chọn tất
+                                            cả sản phẩm</span></label>
+                                </div>
+                                <div class="product-list" id="dropdownProductList"></div>
+                            </div>
+                            <div class="dropdown-footer">
+                                <button class="btn-cancel" id="cancelProductDropdown">Hủy</button>
+                                <button class="btn-confirm" id="confirmProductDropdown">Xác nhận</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Status Filter -->
+                <div class="filter-group">
+                    <label>TRẠNG THÁI</label>
+                    <div class="filter-container">
+                        <button class="filter-btn" id="statusFilterTrigger">
+                            <div class="text-wrapper"
+                                style="display:flex; flex-direction:column; align-items:flex-start; line-height:1.2;">
+                                <span class="filter-label-text" style="font-size:10px; opacity:0.7;">Chọn trạng
+                                    thái</span>
+                                <span class="filter-selected" id="statusSelectedCount" style="font-weight:600;">Tất
+                                    cả</span>
+                            </div>
+                            <span class="filter-icon">▼</span>
+                        </button>
+                        <!-- Status Dropdown -->
+                        <div class="status-dropdown" id="statusDropdown">
+                            <div class="dropdown-header">
+                                <h4>TRẠNG THÁI</h4>
+                            </div>
+                            <div class="dropdown-body">
+                                <div class="search-box">
+                                    <input type="text" id="dropdownStatusSearch" placeholder="Tìm kiếm trạng thái...">
+                                    <span class="search-icon">🔍</span>
+                                </div>
+                                <div class="status-item select-all">
+                                    <input type="checkbox" id="selectAllStatuses">
+                                    <label for="selectAllStatuses"><span class="checkbox-circle"></span><span
+                                            class="status-text">Chọn tất cả trạng thái</span></label>
+                                </div>
+                                <div class="product-list" id="dropdownStatusList"></div>
+                            </div>
+                            <div class="dropdown-footer">
+                                <button class="btn-cancel" id="cancelStatusDropdown">Hủy</button>
+                                <button class="btn-confirm" id="confirmStatusDropdown">Xác nhận</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Actions -->
+                <button class="btn-apply-header" id="applyBtn" style="display:none;">✓ Áp dụng</button>
+                <!-- Hidden as per JS logic using Confirm in dropdowns -->
+                <button class="btn-refresh-header" id="resetBtn" title="Reset Filters">🔄</button>
+            </div>
+        </div>
+
+        <!-- METRICS GRID: 5 columns -->
+        <div class="metrics-grid">
+            <div class="metric-card">
+                <div class="metric-label">TỒN KHO HIỆN TẠI</div>
+                <div class="metric-value-row">
+                    <div class="metric-value" id="kpi-inventory">--</div>
+                    <div class="metric-comp" id="comp-inventory"></div>
+                </div>
+                <div class="sparkline-container" id="spark-inventory"></div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-label">GIÁ TRỊ TỒN KHO</div>
+                <div class="metric-value-row">
+                    <div class="metric-value" id="kpi-value">--</div>
+                    <div class="metric-comp" id="comp-value"></div>
+                </div>
+                <div class="sparkline-container" id="spark-value"></div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-label">SỐ LƯỢNG BÁN</div>
+                <div class="metric-value-row">
+                    <div class="metric-value" id="kpi-sold">--</div>
+                    <div class="metric-comp" id="comp-sold"></div>
+                </div>
+                <div class="sparkline-container" id="spark-sold"></div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-label">SỐ LƯỢNG HỦY</div>
+                <div class="metric-value-row">
+                    <div class="metric-value" id="kpi-cancelled">--</div>
+                    <div class="metric-comp" id="comp-cancelled"></div>
+                </div>
+                <div class="sparkline-container" id="spark-cancelled"></div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-label">TỶ LỆ HỦY</div>
+                <div class="metric-value-row">
+                    <div class="metric-value" id="kpi-cancelRate">--</div>
+                    <div class="metric-comp" id="comp-cancelRate"></div>
+                </div>
+                <div class="sparkline-container" id="spark-cancelRate"></div>
+            </div>
+        </div>
+
+        <!-- DASHBOARD CONTENT -->
+        <div class="dashboard-content">
+
+            <!-- Row 1: Sales Chart Full Width -->
+            <div class="chart-main">
+                <div class="chart-header">
+                    <h3>📈 SỐ LƯỢNG BÁN RA THEO THỜI GIAN</h3>
+                    <div class="chart-actions">
+                        <div class="btn-group">
+                            <button class="btn-chart-toggle" data-period="day">Ngày</button>
+                            <button class="btn-chart-toggle active" data-period="month">Tháng</button>
+                            <button class="btn-chart-toggle" data-period="year">Năm</button>
+                        </div>
+                    </div>
+                </div>
+                <div id="salesComboChart" class="chart-body" style="height: 350px;"></div>
+            </div>
+
+            <!-- Row 2: 3 Columns -->
+            <div class="chart-row-3">
+                <div class="chart-card">
+                    <h3>🏆 TOP SẢN PHẨM BÁN CHẠY</h3>
+                    <div id="topSellingChart" class="chart-body" style="height: 300px;"></div>
+                </div>
+                <div class="chart-card">
+                    <h3>📦 TOP SẢN PHẨM TỒN KHO</h3>
+                    <div id="topInventoryChart" class="chart-body" style="height: 300px;"></div>
+                </div>
+                <div class="chart-card">
+                    <h3>⚠️ TOP SẢN PHẨM HỦY</h3>
+                    <div id="topCancelledChart" class="chart-body" style="height: 300px;"></div>
+                </div>
+            </div>
+
+            <!-- Row 3: 2 Columns -->
+            <div class="chart-row-2">
+                <div class="chart-card">
+                    <h3>🌍 TOP THÀNH PHỐ TIÊU THỤ</h3>
+                    <div id="topCitiesChart" class="chart-body" style="height: 300px;"></div>
+                </div>
+                <div class="chart-card">
+                    <h3>🎯 TỶ TRỌNG THEO KÊNH</h3>
+                    <div id="channelDonutChart" class="chart-body" style="height: 300px;"></div>
+                </div>
+            </div>
+
+            <!-- Row 4: Tables -->
+
+            <!-- Location Detail -->
+            <div class="chart-main">
+                <div class="table-header-row">
+                    <h3>📍 CHI TIẾT THEO KHU VỰC</h3>
+                    <div class="search-box miniature">
+                        <span class="search-icon">🔍</span>
+                        <input type="text" placeholder="Tìm thành phố..." id="locationSearch">
+                    </div>
+                </div>
+                <div id="locationTableWrapper"></div>
+            </div>
+
+            <!-- Product Detail -->
+            <div class="chart-main">
+                <div class="table-header-row">
+                    <h3>📋 CHI TIẾT THEO SẢN PHẨM</h3>
+                    <div class="search-box">
+                        <span class="search-icon">🔍</span>
+                        <input type="text" placeholder="Tìm sản phẩm..." id="productSearch">
+                    </div>
+                </div>
+                <div class="table-container">
+                    <table id="detailTable" class="product-table">
+                        <thead>
+                            <tr>
+                                <th data-sort="sku" onclick="handleSort('sku')">SKU</th>
+                                <th data-sort="productName" onclick="handleSort('productName')">Tên sản phẩm</th>
+                                <th class="text-right" data-sort="currentStock" onclick="handleSort('currentStock')">Tồn
+                                    hiện tại</th>
+                                <th class="text-right" data-sort="totalSales" onclick="handleSort('totalSales')">Số
+                                    lượng bán</th>
+                                <th class="text-right" data-sort="cancelRate" onclick="handleSort('cancelRate')">Tỷ lệ
+                                    hủy</th>
+                                <th class="text-right" data-sort="avgDailySales" onclick="handleSort('avgDailySales')">
+                                    Bán TB/Ngày</th>
+                                <th class="text-right" data-sort="estimatedDays" onclick="handleSort('estimatedDays')">
+                                    Ngày tồn</th>
+                                <th class="text-center">Trạng thái</th>
+                            </tr>
+                        </thead>
+                        <tbody id="detailTableBody">
+                            <!-- Generated by JS -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="pagination" id="tablePagination">
+                    <div class="pagination-info" id="paginationInfo">Hiển thị -- trên -- sản phẩm</div>
+                    <div class="pagination-buttons" id="paginationButtons">
+                        <!-- Buttons generated by JS -->
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- JavaScript -->
+    <?!= include('JavaScript') ?>
+</body>
+
+</html>

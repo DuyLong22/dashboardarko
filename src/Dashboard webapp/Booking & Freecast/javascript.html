@@ -1,0 +1,1434 @@
+<script>
+// ══════════════════════════════════════════════════
+// ARKOPULSE — TikTok Booking Dashboard JS v1.4
+// v1.4: Previous period comparison
+//       · KPI cards: ▲ +23 (+12.5%) delta badge
+//       · Pipeline: delta per stage
+//       · Trend charts: prev period overlay line
+//       Fix: buildMonthGrid union (v1.3)
+// ══════════════════════════════════════════════════
+
+// ── Inject comparison CSS ─────────────────────────
+(function () {
+  var s = document.createElement('style');
+  s.textContent = [
+    /* KPI delta */
+    '.kpi-delta{display:flex;align-items:center;gap:3px;font-family:"JetBrains Mono",monospace;font-size:10px;font-weight:700;margin-top:5px;line-height:1.2}',
+    '.kpi-delta.up{color:#4ade80}',
+    '.kpi-delta.down{color:#f87171}',
+    '.kpi-delta.flat{color:#5c5c5c}',
+    '.kpi-comp-lbl{font-size:8px;color:#444;font-family:"JetBrains Mono",monospace;margin-top:1px;letter-spacing:.2px}',
+    /* Pipeline delta */
+    '.pipe-delta{font-size:9px;font-family:"JetBrains Mono",monospace;font-weight:700;margin-top:3px;line-height:1.2}',
+    '.pipe-delta.up{color:#4ade80}',
+    '.pipe-delta.down{color:#f87171}',
+    '.pipe-delta.flat{color:#5c5c5c}',
+    /* Trend chart prev-period note */
+    '.trend-comp-note{font-size:9px;color:#5c5c5c;font-family:"JetBrains Mono",monospace;margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,.05);display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
+    '.trend-comp-dot{display:inline-block;width:20px;height:2px;border-top:2px dashed;vertical-align:middle;margin-right:3px}',
+    /* Hbar inline delta — bên phải số value */
+    '.hbar-val-wrap{display:flex;align-items:center;gap:5px;flex-shrink:0}',
+    '.hbar-inline-delta{font-family:"JetBrains Mono",monospace;font-size:9px;font-weight:700;white-space:nowrap}',
+    '.hbar-inline-delta.up{color:#4ade80}',
+    '.hbar-inline-delta.down{color:#f87171}',
+    '.hbar-inline-delta.flat{color:#5c5c5c}',
+    /* Legend delta — sau % trong donut legend */
+    '.legend-item{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--t2);flex-wrap:nowrap}',
+    '.legend-delta{font-family:"JetBrains Mono",monospace;font-size:9px;font-weight:700;white-space:nowrap;margin-left:2px}',
+    '.legend-delta.up{color:#4ade80}',
+    '.legend-delta.down{color:#f87171}',
+    '.legend-delta.flat{color:#5c5c5c}'
+  ].join('');
+  document.head.appendChild(s);
+})();
+
+var BK_DATA = null, FC_DATA = null;
+var currentTab = 'booking';
+var bkSortCol = '', bkSortDir = 1, fcSortCol = '', fcSortDir = 1;
+var bkAllRows = [], fcAllRows = [];
+var CHARTS = {};
+
+// ── Date Range Picker State ────────────────────────
+var drStart = null, drEnd = null;
+var drState = 'idle';
+var drHover = null;
+var drAvailMonths = [], drAllMonths = [];
+var drGridListened = false;
+
+// ── Color Palette ─────────────────────────────────
+var TIER_COLORS = {
+  '≥ 1M': '#00c864', '100K – 999K': '#22d3ee',
+  '10K – 99K': '#818cf8', '< 10K': '#2dd4bf', 'Unknown': '#1e3028'
+};
+var PROD_COLORS = {
+  'Tóc & móng': '#00c864', 'Gan – thải độc': '#22d3ee',
+  'Tim mạch': '#f472b6', 'Vitamin – khoáng chất': '#fbbf24'
+};
+var CAT_COLORS = ['#f472b6', '#fbbf24', '#22d3ee', '#2dd4bf', '#818cf8', '#00c864', '#fb923c', '#a78bfa'];
+var SOURCE_COLORS = { Brand: '#00c864', Revu: '#22d3ee', Gomax: '#2dd4bf', Unknown: '#1e3028' };
+var GENDER_COLORS = { Female: '#f472b6', Male: '#22d3ee', 'Brand channel': '#fbbf24', Unknown: '#1e3028' };
+var APPROVAL_COLORS = {
+  'Chọn': '#4ade80', 'Loại': '#f87171', 'Backup': '#fbbf24',
+  'Tham gia': '#4ade80', 'Từ chối': '#f87171'
+};
+var STATUS_BADGE_MAP = {
+  'FINISH': 'badge-green', 'Chốt Booking': 'badge-purple',
+  'Đã đăng': 'badge-green', 'Chưa đăng': 'badge-red',
+  'Đã nhận': 'badge-green', 'Đang vận chuyển': 'badge-amber',
+  'Đã gửi Sample': 'badge-blue', 'Chọn': 'badge-green',
+  'Loại': 'badge-red', 'Backup': 'badge-amber',
+  'Tham gia': 'badge-green', 'Từ chối': 'badge-red'
+};
+
+// ── Chart.js defaults (updated dynamically via applyChartDefaults) ──
+Chart.defaults.color = 'rgba(118,168,140,.9)';
+Chart.defaults.borderColor = 'rgba(0,200,100,.07)';
+Chart.defaults.font.family = '"Work Sans",sans-serif';
+Chart.defaults.font.size = 10;
+Chart.defaults.plugins.legend.display = false;
+Chart.defaults.plugins.tooltip.backgroundColor = 'rgba(11,17,9,.97)';
+Chart.defaults.plugins.tooltip.titleFont = { family: '"Space Grotesk",sans-serif', weight: '700', size: 12 };
+Chart.defaults.plugins.tooltip.bodyFont = { family: '"Work Sans",sans-serif', size: 11 };
+Chart.defaults.plugins.tooltip.padding = 10;
+Chart.defaults.plugins.tooltip.borderColor = 'rgba(0,200,100,.18)';
+Chart.defaults.plugins.tooltip.borderWidth = 1;
+
+// ── Formatters ────────────────────────────────────
+function fVND(v) {
+  v = +v || 0;
+  if (v >= 1e9) return '₫' + (v / 1e9).toFixed(1) + 'B';
+  if (v >= 1e6) return '₫' + (v / 1e6).toFixed(1) + 'M';
+  if (v >= 1e3) return '₫' + (v / 1e3).toFixed(0) + 'K';
+  return '₫' + Math.round(v).toLocaleString('vi-VN');
+}
+function fNum(v) {
+  v = +v || 0;
+  if (v >= 1e6) return (v / 1e6).toFixed(1) + 'M';
+  if (v >= 1e3) return (v / 1e3).toFixed(1) + 'K';
+  return Math.round(v).toLocaleString('vi-VN');
+}
+function fPct(v) { return isNaN(+v) ? '–' : (+v).toFixed(1) + '%'; }
+function cAlpha(hex, a) {
+  var r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+  return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
+}
+function destroyChart(id) { if (CHARTS[id]) { CHARTS[id].destroy(); delete CHARTS[id]; } }
+function badge(v) {
+  if (!v) return '<span class="badge badge-dim">–</span>';
+  return '<span class="badge ' + (STATUS_BADGE_MAP[v] || 'badge-dim') + '">' + v + '</span>';
+}
+function tierBadge(v) {
+  if (!v) return '<span class="badge badge-dim">–</span>';
+  var cls = { '≥ 1M': 'badge-orange', '100K – 999K': 'badge-purple', '10K – 99K': 'badge-blue', '< 10K': 'badge-green' };
+  return '<span class="badge ' + (cls[v] || 'badge-dim') + '">' + v + '</span>';
+}
+
+// ════════════════════════════════════════════
+// v1.4: COMPARISON HELPERS
+// ════════════════════════════════════════════
+
+// fDelta: trả về { html, cls } để render badge so sánh
+// opts.fmt: 'num' (default) | 'vnd' | 'pp' (percentage points)
+// opts.higherIsBetter: true (default) | false
+function fDelta(cur, prev, opts) {
+  opts = opts || {};
+  if (prev === null || prev === undefined) return null;
+  var diff = cur - prev;
+  var pct  = prev !== 0 ? diff / Math.abs(prev) * 100 : (diff !== 0 ? 100 : 0);
+  if (Math.abs(diff) < 0.001 && Math.abs(pct) < 0.01) {
+    return { html: '→ không đổi', cls: 'flat' };
+  }
+  var isUp   = diff > 0;
+  var isGood = (opts.higherIsBetter !== false) ? isUp : !isUp;
+  var arrow  = isUp ? '▲' : '▼';
+  var sign   = isUp ? '+' : '';
+  var cls    = isGood ? 'up' : 'down';
+  var absDiff;
+  if (opts.fmt === 'vnd') absDiff = fVND(Math.abs(diff));
+  else if (opts.fmt === 'pp') absDiff = Math.abs(diff).toFixed(1) + 'pp';
+  else absDiff = fNum(Math.abs(diff));
+  return {
+    html: arrow + ' ' + sign + absDiff + ' (' + sign + Math.abs(pct).toFixed(1) + '%)',
+    cls: cls
+  };
+}
+
+// renderDeltaHtml: sinh HTML badge từ delta object
+function renderDeltaHtml(delta) {
+  if (!delta) return '';
+  return '<div class="kpi-delta ' + delta.cls + '">' + delta.html + '</div>';
+}
+
+// renderPipeDeltaHtml: badge nhỏ hơn cho pipeline
+function renderPipeDeltaHtml(delta) {
+  if (!delta) return '';
+  return '<div class="pipe-delta ' + delta.cls + '">' + delta.html + '</div>';
+}
+
+// ════════════════════════════════════════════
+// DATE RANGE PICKER (v1.3 union fix — unchanged)
+// ════════════════════════════════════════════
+
+function buildMonthGrid(months) {
+  var incoming = months.slice().sort();
+  var unionSet = {};
+  drAllMonths.forEach(function (m) { unionSet[m] = true; });
+  incoming.forEach(function (m) { unionSet[m] = true; });
+  // Luôn bao gồm tháng hiện tại để grid không bao giờ trống
+  var now = new Date();
+  var curMonth = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+  unionSet[curMonth] = true;
+  drAllMonths = Object.keys(unionSet).sort();
+  drAvailMonths = drAllMonths;
+  renderDrGrid();
+  attachDrGridEvents();
+  updateDrPill();
+}
+
+function toggleDrDropdown() {
+  var dd = document.getElementById('drDropdown');
+  var pill = document.getElementById('drPill');
+  var isOpen = dd.classList.contains('open');
+  dd.classList.toggle('open');
+  pill.classList.toggle('open');
+  if (isOpen && drState === 'selecting') {
+    drStart = null; drEnd = null; drState = 'idle'; drHover = null;
+    renderDrGrid(); updateDrPill(); updateDrHint();
+  }
+}
+
+function renderDrGrid() {
+  var grid = document.getElementById('drGrid');
+  if (!drAvailMonths.length) { grid.innerHTML = ''; return; }
+  var availSet = {};
+  drAvailMonths.forEach(function (m) { availSet[m] = true; });
+  var yearSet = {}, years = [];
+  drAvailMonths.forEach(function (m) {
+    var y = m.slice(0, 4);
+    if (!yearSet[y]) { yearSet[y] = true; years.push(y); }
+  });
+  // Bổ sung năm hiện tại nếu chưa có
+  var curYear = String(new Date().getFullYear());
+  if (!yearSet[curYear]) { yearSet[curYear] = true; years.push(curYear); }
+  years.sort();
+  var MN = ['T1','T2','T3','T4','T5','T6','T7','T8','T9','T10','T11','T12'];
+  var rangeS = null, rangeE = null;
+  if (drStart && drEnd) {
+    rangeS = drStart <= drEnd ? drStart : drEnd;
+    rangeE = drStart <= drEnd ? drEnd : drStart;
+  }
+  var html = '<div class="dr-month-grid">';
+  html += '<div class="dr-grid-row dr-grid-header"><div class="dr-year-cell"></div>';
+  for (var hi = 0; hi < 12; hi++) html += '<div class="dr-month-head">' + MN[hi] + '</div>';
+  html += '</div>';
+  for (var yi = 0; yi < years.length; yi++) {
+    var y = years[yi];
+    html += '<div class="dr-grid-row"><div class="dr-year-cell">' + y + '</div>';
+    for (var mi = 0; mi < 12; mi++) {
+      var m = y + '-' + (mi < 9 ? '0' : '') + (mi + 1);
+      var hasData = !!availSet[m];
+      var cls = 'dr-month-cell';
+      // Tất cả tháng đều có thể chọn — tháng không có data hiển thị mờ nhưng vẫn click được
+      if (!hasData) cls += ' dr-month-no-data';
+      if (drState === 'idle' && rangeS) {
+        if (m >= rangeS && m <= rangeE) cls += ' dr-in-range';
+        if (m === rangeS) cls += ' dr-range-start';
+        if (m === rangeE) cls += ' dr-range-end';
+      }
+      if (drState === 'selecting' && m === drStart) cls += ' dr-in-range dr-range-start';
+      html += '<div class="' + cls + '" data-month="' + m + '">' + (mi + 1) + '</div>';
+    }
+    html += '</div>';
+  }
+  html += '</div>';
+  grid.innerHTML = html;
+  updateDrHint();
+}
+
+function attachDrGridEvents() {
+  if (drGridListened) return;
+  drGridListened = true;
+  var grid = document.getElementById('drGrid');
+  grid.addEventListener('click', function (e) {
+    var cell = e.target.closest('.dr-month-cell:not(.dr-month-disabled)');
+    if (cell) {
+      e.stopPropagation(); // Ngăn bubble lên document — tránh đóng dropdown khi DOM rebuild
+      drClickMonth(cell.getAttribute('data-month'));
+    }
+  });
+  grid.addEventListener('mouseover', function (e) {
+    var cell = e.target.closest('.dr-month-cell:not(.dr-month-disabled)');
+    if (cell && drState === 'selecting') {
+      var m = cell.getAttribute('data-month');
+      if (m !== drHover) { drHover = m; updateHoverClasses(); }
+    }
+  });
+  grid.addEventListener('mouseleave', function () {
+    if (drState === 'selecting' && drHover !== null) { drHover = null; updateHoverClasses(); }
+  });
+}
+
+function updateHoverClasses() {
+  var cells = document.querySelectorAll('#drGrid .dr-month-cell:not(.dr-month-disabled)');
+  var effectiveEnd = drHover || drEnd;
+  var rangeS = null, rangeE = null;
+  if (drStart && effectiveEnd) {
+    rangeS = drStart <= effectiveEnd ? drStart : effectiveEnd;
+    rangeE = drStart <= effectiveEnd ? effectiveEnd : drStart;
+  }
+  for (var i = 0; i < cells.length; i++) {
+    var cell = cells[i], m = cell.getAttribute('data-month');
+    cell.classList.remove('dr-in-range', 'dr-range-start', 'dr-range-end');
+    if (drStart && m === drStart && !effectiveEnd) {
+      cell.classList.add('dr-in-range', 'dr-range-start');
+    } else if (rangeS && m >= rangeS && m <= rangeE) {
+      cell.classList.add('dr-in-range');
+      if (m === rangeS) cell.classList.add('dr-range-start');
+      if (m === rangeE) cell.classList.add('dr-range-end');
+    }
+  }
+}
+
+function drClickMonth(m) {
+  if (drState === 'idle') {
+    drStart = m; drEnd = null; drState = 'selecting'; drHover = null;
+    renderDrGrid(); updateDrHint();
+  } else {
+    if (m === drStart) drEnd = m;
+    else if (m < drStart) { drEnd = drStart; drStart = m; }
+    else drEnd = m;
+    drState = 'idle'; drHover = null;
+    renderDrGrid(); updateDrPill(); updatePresetHighlight();
+    document.getElementById('drDropdown').classList.remove('open');
+    document.getElementById('drPill').classList.remove('open');
+    BK_DATA = null; FC_DATA = null; loadData(false);
+  }
+}
+
+function drApplyPreset(preset) {
+  var sorted = drAvailMonths.slice().sort();
+  if (!sorted.length) return;
+  var last = sorted[sorted.length - 1];
+  if (preset === 'all') { drStart = null; drEnd = null; }
+  else if (preset === '3m' || preset === '6m') {
+    var span = preset === '3m' ? 2 : 5;
+    drEnd = last; drStart = sorted[Math.max(0, sorted.indexOf(last) - span)];
+  } else if (preset === 'year') {
+    var year = String(new Date().getFullYear());
+    var ym = sorted.filter(function (m) { return m.slice(0, 4) === year; });
+    if (ym.length) { drStart = ym[0]; drEnd = ym[ym.length - 1]; }
+    else { drStart = null; drEnd = null; }
+  }
+  drState = 'idle'; drHover = null;
+  renderDrGrid(); updateDrPill(); updatePresetHighlight();
+  document.getElementById('drDropdown').classList.remove('open');
+  document.getElementById('drPill').classList.remove('open');
+  BK_DATA = null; FC_DATA = null; loadData(false);
+}
+
+function drClear() {
+  drStart = null; drEnd = null; drState = 'idle'; drHover = null;
+  renderDrGrid(); updateDrPill(); updatePresetHighlight();
+  BK_DATA = null; FC_DATA = null; loadData(false);
+}
+
+function updateDrPill() {
+  var pill = document.getElementById('drPill'), label = document.getElementById('drLabel');
+  if (!drStart && !drEnd) { label.textContent = 'Tất cả thời gian'; pill.classList.remove('active'); }
+  else if (drStart && drEnd && drStart === drEnd) { label.textContent = drStart; pill.classList.add('active'); }
+  else if (drStart && drEnd) { label.textContent = drStart + ' → ' + drEnd; pill.classList.add('active'); }
+  else if (drStart) { label.textContent = drStart + ' → ?'; pill.classList.add('active'); }
+}
+
+function updateDrHint() {
+  var hint = document.getElementById('drHint'); if (!hint) return;
+  if (drState === 'selecting') {
+    hint.innerHTML = 'Bắt đầu: <span class="dr-hint-range">' + drStart + '</span><span class="dr-hint-dot"> · </span>Chọn tháng kết thúc';
+  } else if (drStart && drEnd) {
+    hint.innerHTML = '<span class="dr-hint-range">' + drStart + ' → ' + drEnd + '</span><button class="dr-clear-btn" onclick="drClear()">✕ Xóa</button>';
+  } else {
+    hint.innerHTML = 'Chọn tháng bắt đầu';
+  }
+}
+
+function updatePresetHighlight() {
+  var btns = document.querySelectorAll('.dr-preset');
+  for (var i = 0; i < btns.length; i++) btns[i].classList.remove('active');
+  if (!drStart && !drEnd) {
+    var allBtn = document.querySelector('.dr-preset[data-preset="all"]');
+    if (allBtn) allBtn.classList.add('active');
+  }
+}
+
+// ── Data Loading ──────────────────────────────────
+function loadData(force) {
+  setSyncState('loading');
+  showFilterProgress();
+  var params = buildParams();
+  if (force) params.forceRefresh = true;
+  if (currentTab === 'booking') {
+    google.script.run
+      .withSuccessHandler(function (d) { BK_DATA = d; renderBooking(d); setSyncState('ok'); hideLoader(); hideFilterProgress(); })
+      .withFailureHandler(function (e) { setSyncState('err'); showError(String(e.message || e)); hideLoader(); hideFilterProgress(); })
+      .getBookingDashboard(params);
+  } else {
+    google.script.run
+      .withSuccessHandler(function (d) { FC_DATA = d; renderFreecast(d); setSyncState('ok'); hideLoader(); hideFilterProgress(); })
+      .withFailureHandler(function (e) { setSyncState('err'); showError(String(e.message || e)); hideLoader(); hideFilterProgress(); })
+      .getFreecastDashboard(params);
+  }
+}
+
+function buildParams() {
+  var p = { startMonth: drStart || null, endMonth: drEnd || null, productCats: getSelectedProdCats() };
+  if (currentTab === 'booking') {
+    var adv = getAdvFilterParams();
+    Object.keys(adv).forEach(function(k) { p[k] = adv[k]; });
+  }
+  return p;
+}
+
+// ── Tab switch ────────────────────────────────────
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.tab-btn').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === tab); });
+  document.getElementById('tab-booking').style.display  = tab === 'booking'  ? 'flex' : 'none';
+  document.getElementById('tab-freecast').style.display = tab === 'freecast' ? 'flex' : 'none';
+  var availCats = tab === 'booking' ? bkAvailCats : fcAvailCats;
+  if (availCats.length) buildProdCatFilter(availCats);
+  if (tab === 'booking'  && !BK_DATA) loadData(false);
+  if (tab === 'freecast' && !FC_DATA) loadData(false);
+}
+
+// ── Product Cat Filter ────────────────────────────
+var bkSelectedProdCats = new Set();
+var fcSelectedProdCats = new Set();
+var bkAvailCats = [];
+var fcAvailCats = [];
+
+// ── Booking Advanced Filters state ───────────────
+var BK_ADV_FILTERS = {
+  bkFpn:   { selected: new Set(), paramKey: 'productNames'    },
+  bkFss:   { selected: new Set(), paramKey: 'contactStatuses' },
+  bkFtier: { selected: new Set(), paramKey: 'tiers'           },
+  bkFgen:  { selected: new Set(), paramKey: 'genders'         },
+  bkFcity: { selected: new Set(), paramKey: 'cities'          },
+  bkFcat:  { selected: new Set(), paramKey: 'creatorCats'     }
+};
+
+function selectAllPfList(listId, filterId) {
+  // Chỉ check các items đang visible (không bị ẩn bởi search)
+  var items = document.querySelectorAll('#' + listId + ' .pf-item:not(.hidden) input[type=checkbox]');
+  items.forEach(function (cb) { cb.checked = true; });
+  // Trigger đúng badge update
+  if (filterId) updateAdvBadge(filterId);
+  else updatePfBadge();
+}
+
+function filterPfList(inputEl, listId) {
+  var q = inputEl.value.toLowerCase().trim();
+  var items = document.querySelectorAll('#' + listId + ' .pf-item');
+  var visCount = 0;
+  items.forEach(function (item) {
+    var label = item.textContent.toLowerCase();
+    var match = !q || label.indexOf(q) >= 0;
+    item.classList.toggle('hidden', !match);
+    if (match) visCount++;
+  });
+  var emptyMsg = document.querySelector('#' + listId + ' .pf-empty-msg');
+  if (emptyMsg) emptyMsg.style.display = visCount === 0 ? 'block' : 'none';
+}
+
+function buildProdCatFilter(cats) {
+  if (currentTab === 'booking') bkAvailCats = cats;
+  else fcAvailCats = cats;
+  var selected   = currentTab === 'booking' ? bkSelectedProdCats : fcSelectedProdCats;
+  var listId     = currentTab === 'booking' ? 'pfList' : 'fcPfList';
+  var dropId     = currentTab === 'booking' ? 'pfDropdown' : 'fcPfDropdown';
+  var list       = document.getElementById(listId);
+  var drop       = document.getElementById(dropId);
+  if (!list || !drop) return;
+
+  // Inject search box + nút chọn tất cả nếu chưa có
+  if (!drop.querySelector('.pf-search-wrap')) {
+    var searchWrap = document.createElement('div');
+    searchWrap.className = 'pf-search-wrap';
+    searchWrap.innerHTML = '<input class="pf-search" type="text" placeholder="Tìm kiếm..." oninput="filterPfList(this,\'' + listId + '\')">'
+      + '<button class="pf-select-all" onclick="selectAllPfList(\'' + listId + '\', null)">✓ Chọn tất cả</button>';
+    drop.insertBefore(searchWrap, list);
+  } else {
+    var existingInput = drop.querySelector('.pf-search');
+    if (existingInput) existingInput.value = '';
+  }
+
+  list.innerHTML = cats.map(function (c) {
+    return '<label class="pf-item"><input type="checkbox" value="' + c + '" ' + (selected.has(c) ? 'checked' : '') + ' onchange="updatePfBadge()"><span>' + c + '</span></label>';
+  }).join('') + '<div class="pf-empty-msg" style="display:none">Không tìm thấy kết quả</div>';
+  updatePfBadge();
+}
+function updatePfBadge() {
+  var isBk    = currentTab === 'booking';
+  var listId  = isBk ? 'pfList'   : 'fcPfList';
+  var badgeId = isBk ? 'pfBadge'  : 'fcPfBadge';
+  var btnId   = isBk ? 'pfBtn'    : 'fcPfBtn';
+  var checks  = document.querySelectorAll('#' + listId + ' input:checked'), n = checks.length;
+  var newSet  = new Set([].slice.call(checks).map(function (c) { return c.value; }));
+  if (isBk) bkSelectedProdCats = newSet; else fcSelectedProdCats = newSet;
+  var b = document.getElementById(badgeId);
+  if (b) { b.style.display = n > 0 ? 'inline-flex' : 'none'; b.textContent = n; }
+  var btn = document.getElementById(btnId);
+  if (btn) btn.classList.toggle('active', n > 0);
+}
+function getSelectedProdCats() {
+  var arr = [];
+  var selected = currentTab === 'booking' ? bkSelectedProdCats : fcSelectedProdCats;
+  selected.forEach(function(v) { arr.push(v); });
+  return arr;
+}
+function clearPf() {
+  var listId = currentTab === 'booking' ? 'pfList' : 'fcPfList';
+  document.querySelectorAll('#' + listId + ' input').forEach(function (c) { c.checked = false; });
+  if (currentTab === 'booking') bkSelectedProdCats.clear(); else fcSelectedProdCats.clear();
+  updatePfBadge();
+}
+function togglePfDropdown() {
+  var dropId = currentTab === 'booking' ? 'pfDropdown' : 'fcPfDropdown';
+  document.getElementById(dropId).classList.toggle('open');
+}
+document.addEventListener('click', function (e) {
+  // Đóng tất cả pf-dropdown khi click ra ngoài .pf-wrap
+  if (!e.target.closest('.pf-wrap')) {
+    document.querySelectorAll('.pf-dropdown.open').forEach(function (el) {
+      el.classList.remove('open');
+    });
+  }
+  // Đóng date range picker khi click ra ngoài #drWrap
+  if (!e.target.closest('#drWrap')) {
+    var dd   = document.getElementById('drDropdown');
+    var pill = document.getElementById('drPill');
+    if (dd)   dd.classList.remove('open');
+    if (pill) pill.classList.remove('open');
+    if (drState === 'selecting') {
+      drStart = null; drEnd = null; drState = 'idle'; drHover = null;
+      renderDrGrid(); updateDrPill(); updateDrHint();
+    }
+  }
+});
+function applyFilter() { BK_DATA = null; FC_DATA = null; loadData(false); }
+
+// ── Booking Advanced Filters functions ───────────
+function buildAdvFilter(filterId, options) {
+  var state  = BK_ADV_FILTERS[filterId];
+  var listId = filterId + 'List';
+  var dropId = filterId + 'Dropdown';
+  var list   = document.getElementById(listId);
+  var drop   = document.getElementById(dropId);
+  if (!list || !drop) return;
+
+// Inject search box + nút chọn tất cả nếu chưa có
+  if (!drop.querySelector('.pf-search-wrap')) {
+    var searchWrap = document.createElement('div');
+    searchWrap.className = 'pf-search-wrap';
+    searchWrap.innerHTML = '<input class="pf-search" type="text" placeholder="Tìm kiếm..." oninput="filterPfList(this,\'' + listId + '\')">'
+      + '<button class="pf-select-all" onclick="selectAllPfList(\'' + listId + '\', \'' + filterId + '\')">✓ Chọn tất cả</button>';
+    drop.insertBefore(searchWrap, list);
+  } else {
+    var existingInput = drop.querySelector('.pf-search');
+    if (existingInput) existingInput.value = '';
+  }
+
+  list.innerHTML = options.map(function(o) {
+    return '<label class="pf-item"><input type="checkbox" value="' + o + '" '
+      + (state.selected.has(o) ? 'checked' : '')
+      + ' onchange="updateAdvBadge(\'' + filterId + '\')"><span>' + o + '</span></label>';
+  }).join('') + '<div class="pf-empty-msg" style="display:none">Không tìm thấy kết quả</div>';
+  updateAdvBadge(filterId);
+}
+
+function updateAdvBadge(filterId) {
+  var checks = document.querySelectorAll('#' + filterId + 'List input:checked');
+  var n = checks.length;
+  var newSet = new Set([].slice.call(checks).map(function(c) { return c.value; }));
+  BK_ADV_FILTERS[filterId].selected = newSet;
+  var badge = document.getElementById(filterId + 'Badge');
+  var btn   = document.getElementById(filterId + 'Btn');
+  badge.style.display = n > 0 ? 'inline-flex' : 'none';
+  badge.textContent = n;
+  btn.classList.toggle('active', n > 0);
+  updateAdvClearAllVisibility();
+}
+
+function clearAdvFilter(filterId) {
+  document.querySelectorAll('#' + filterId + 'List input').forEach(function(c) { c.checked = false; });
+  BK_ADV_FILTERS[filterId].selected.clear();
+  updateAdvBadge(filterId);
+}
+
+function clearAllAdvFilters() {
+  Object.keys(BK_ADV_FILTERS).forEach(function(id) { clearAdvFilter(id); });
+  updateAdvClearAllVisibility();
+  BK_DATA = null;
+  loadData(false);
+}
+
+function updateAdvClearAllVisibility() {
+  var hasAny = Object.keys(BK_ADV_FILTERS).some(function(id) {
+    return BK_ADV_FILTERS[id].selected.size > 0;
+  });
+  var btn = document.getElementById('bkAdvClearAll');
+  if (btn) btn.style.display = hasAny ? 'inline-flex' : 'none';
+}
+
+function toggleAdvFilter(filterId) {
+  var dd = document.getElementById(filterId + 'Dropdown');
+  var isOpen = dd.classList.contains('open');
+  // Đóng tất cả dropdown khác trước
+  document.querySelectorAll('#bkAdvFilters .pf-dropdown.open').forEach(function(el) {
+    el.classList.remove('open');
+  });
+  if (!isOpen) dd.classList.add('open');
+}
+
+function applyBkFilter() { BK_DATA = null; loadData(false); }
+
+function getAdvFilterParams() {
+  var p = {};
+  Object.keys(BK_ADV_FILTERS).forEach(function(id) {
+    var f = BK_ADV_FILTERS[id];
+    if (f.selected.size > 0) {
+      var arr = []; f.selected.forEach(function(v) { arr.push(v); });
+      p[f.paramKey] = arr;
+    }
+  });
+  return p;
+}
+
+// ── Filter Progress Bar ───────────────────────────
+function showFilterProgress() {
+  var id = currentTab === 'booking' ? 'bkProgress' : 'fcProgress';
+  var el = document.getElementById(id);
+  if (!el) return;
+  el.classList.remove('done');
+  el.classList.add('indeterminate');
+}
+
+function hideFilterProgress() {
+  var id = currentTab === 'booking' ? 'bkProgress' : 'fcProgress';
+  var el = document.getElementById(id);
+  if (!el) return;
+  el.classList.remove('indeterminate');
+  el.classList.add('done');
+  // Fade out sau khi done
+  setTimeout(function () {
+    el.classList.remove('done');
+  }, 400);
+}
+
+// ── Sync State ────────────────────────────────────
+function setSyncState(state) {
+  var dot = document.getElementById('syncDot'), txt = document.getElementById('syncText');
+  dot.className = 'sync-dot';
+  if (state === 'loading') { dot.classList.add('idle'); txt.textContent = 'Đang tải…'; }
+  else if (state === 'ok') { txt.textContent = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }); }
+  else if (state === 'err') { dot.classList.add('err'); txt.textContent = 'Lỗi'; }
+}
+function hideLoader() { setTimeout(function () { document.getElementById('loader').classList.add('out'); }, 300); }
+function showError(msg) { var b = document.getElementById('errorBanner'); b.style.display = 'block'; b.textContent = '⚠ ' + msg; }
+
+// ════════════════════════════════════════════
+// BOOKING RENDER
+// ════════════════════════════════════════════
+function renderBooking(d) {
+  if (!d || !d.ok) { showError(d ? d.error : 'Không tải được dữ liệu'); return; }
+  buildMonthGrid(d.meta.months);
+  buildProdCatFilter(d.meta.productCats);
+  if (d.meta.productNames)    buildAdvFilter('bkFpn',   d.meta.productNames);
+  if (d.meta.contactStatuses) buildAdvFilter('bkFss',   d.meta.contactStatuses);
+  if (d.meta.tiers)           buildAdvFilter('bkFtier', d.meta.tiers);
+  if (d.meta.genders)         buildAdvFilter('bkFgen',  d.meta.genders);
+  if (d.meta.cities)          buildAdvFilter('bkFcity', d.meta.cities);
+  if (d.meta.creatorCats)     buildAdvFilter('bkFcat',  d.meta.creatorCats);
+  renderBkKpis(d.kpis, d.prevKpis, d.prevLabel);
+  renderPipeline('bkPipeline', d.pipeline, 'bkPipeMeta', d.prevPipelineCounts, d.prevLabel);
+  renderBkTrend(d.monthlyTrend, d.prevMonthlyTrend, d.prevLabel);
+  renderBkBudget(d);
+  renderBkTier(d.tierBreakdown, d.prevTierCounts);
+  renderBkCategory(d.categoryBreakdown, d.prevCatCounts);
+  renderBkProduct(d.productCatBreakdown, d.prevProdCatData);
+  renderHBars('bkCityBars', d.cityBreakdown, 'city', 'count', TIER_COLORS['10K – 99K'], 12, d.prevCityCounts);
+  renderHBars('bkProdNameBars', d.productNameBreakdown, 'product', 'count', TIER_COLORS['≥ 1M'], 10, d.prevProdNameCounts);
+  renderBkGender(d.genderBreakdown, d.prevGenderCounts);
+  renderApproval(d.approvalFlow);
+  renderBkInsights(d);
+  bkAllRows = d.kocList;
+  filterTable('bk');
+}
+
+// ── v1.4: KPI Cards với comparison ───────────────
+function renderBkKpis(k, prevK, prevLabel) {
+  var compLbl = prevLabel ? '<div class="kpi-comp-lbl">vs ' + prevLabel + '</div>' : '';
+
+  function card(label, val, sub, color, icon, delta) {
+    return '<div class="kpi-card" style="--kpi-color:' + color + '">'
+      + '<div class="kpi-label">' + label + '</div>'
+      + '<div class="kpi-val">' + val + '</div>'
+      + '<div class="kpi-sub">' + sub + '</div>'
+      + (delta ? renderDeltaHtml(delta) + compLbl : '')
+      + '<div class="kpi-icon">' + icon + '</div>'
+      + '</div>';
+  }
+
+  var cards = [
+    card('Tổng tiếp cận', fNum(k.total), 'Creator trong DB', 'var(--blue)', '👥',
+      prevK ? fDelta(k.total, prevK.total) : null),
+
+    card('Chốt Booking', fNum(k.totalBooked), fPct(k.bookingRate) + ' booking rate', 'var(--purple)', '✅',
+      prevK ? fDelta(k.totalBooked, prevK.totalBooked) : null),
+
+    card('Total Cast Budget', fVND(k.totalCastBudget), k.rowsWithCast + ' KOC có cast', 'var(--acc)', '💰',
+      prevK ? fDelta(k.totalCastBudget, prevK.totalCastBudget, { fmt: 'vnd' }) : null),
+
+    card('Avg Cast/KOC', fVND(k.avgCast), 'Trung bình/creator', 'var(--amber)', '📊',
+      prevK ? fDelta(k.avgCast, prevK.avgCast, { fmt: 'vnd' }) : null),
+
+    card('Đã đăng', fNum(k.totalPosted), fPct(k.postingRate) + ' posting rate', 'var(--teal)', '🎬',
+      prevK ? fDelta(k.totalPosted, prevK.totalPosted) : null),
+
+    card('Booking Rate', fPct(k.bookingRate), fPct(k.deliveryRate) + ' delivery rate', 'var(--pink)', '📈',
+      prevK ? fDelta(k.bookingRate, prevK.bookingRate, { fmt: 'pp' }) : null)
+  ];
+
+  document.getElementById('bkKpis').innerHTML = cards.join('');
+}
+
+// ── v1.4: Pipeline với comparison ────────────────
+function renderPipeline(containerId, stages, metaId, prevCounts, prevLabel) {
+  var container = document.getElementById(containerId);
+  if (!stages || !stages.length) { container.innerHTML = '<div class="empty-state"><div class="empty-icon">📭</div></div>'; return; }
+  var maxCount = stages[0].count || 1;
+  container.innerHTML = stages.map(function (s, i) {
+    var prev     = i > 0 ? stages[i - 1].count : s.count;
+    var drop     = i > 0 && prev > 0 ? ((prev - s.count) / prev * 100).toFixed(1) : null;
+    var pr       = i < stages.length - 1 ? 'padding-right:14px' : '';
+    // comparison delta vs previous period same stage
+    var compDelta = (prevCounts && prevCounts[i] !== undefined)
+      ? fDelta(s.count, prevCounts[i]) : null;
+    return '<div class="pipe-stage" style="' + pr + '">'
+      + '<div class="pipe-bar-bg" style="margin-bottom:12px">'
+      + '<div class="pipe-bar-fill" style="width:' + (maxCount > 0 ? s.count / maxCount * 100 : 0) + '%;background:' + s.color + '"></div>'
+      + (i < stages.length - 1 ? '<div class="pipe-arrow">›</div>' : '')
+      + '</div>'
+      + '<div class="pipe-count" style="color:' + s.color + '">' + fNum(s.count) + '</div>'
+      + '<div class="pipe-pct" style="color:' + s.color + '">' + fPct(s.pct) + '</div>'
+      + '<div class="pipe-label">' + s.stage + '</div>'
+      + (drop ? '<div class="pipe-drop">▼ ' + drop + '%</div>' : '')
+      + renderPipeDeltaHtml(compDelta)
+      + '</div>';
+  }).join('');
+  if (metaId) document.getElementById(metaId).textContent = stages[0]
+    ? fNum(stages[0].count) + ' tổng → ' + fNum(stages[stages.length - 1].count) + ' cuối'
+    + (prevLabel ? ' · vs ' + prevLabel : '') : '–';
+}
+
+// ── v1.4: Trend Chart với prev period overlay ─────
+function renderBkTrend(data, prevData, prevLabel) {
+  destroyChart('bkTrend');
+  if (!data || !data.length) return;
+  var ctx = document.getElementById('bkTrendChart').getContext('2d');
+
+  var datasets = [
+    {
+      label: 'Tổng tiếp cận', type: 'bar',
+      data: data.map(function (d) { return d.total; }),
+      backgroundColor: cAlpha('#60a5fa', .7), borderRadius: 4, order: 2
+    },
+    {
+      label: 'Chốt Booking', type: 'bar',
+      data: data.map(function (d) { return d.booked; }),
+      backgroundColor: cAlpha('#a78bfa', .85), borderRadius: 4, order: 2
+    }
+  ];
+
+  // Prev period: dashed line mapped by index (T1, T2, … Tn)
+  if (prevData && prevData.length) {
+    // Pad/trim prevData to match current length
+    var prevTotals = data.map(function (_, i) {
+      return prevData[i] ? prevData[i].total : null;
+    });
+    var prevBooked = data.map(function (_, i) {
+      return prevData[i] ? prevData[i].booked : null;
+    });
+    datasets.push({
+      label: 'Tổng (prev)', type: 'line',
+      data: prevTotals,
+      borderColor: '#fbbf24', borderWidth: 1.5,
+      borderDash: [5, 4], pointRadius: 3, pointStyle: 'rectRot',
+      pointBackgroundColor: '#fbbf24', pointBorderColor: '#fbbf24',
+      fill: false, tension: 0.3, order: 1, spanGaps: true
+    });
+    datasets.push({
+      label: 'Booking (prev)', type: 'line',
+      data: prevBooked,
+      borderColor: '#22d3ee', borderWidth: 1.5,
+      borderDash: [5, 4], pointRadius: 3, pointStyle: 'rectRot',
+      pointBackgroundColor: '#22d3ee', pointBorderColor: '#22d3ee',
+      fill: false, tension: 0.3, order: 1, spanGaps: true
+    });
+  }
+
+  CHARTS.bkTrend = new Chart(ctx, {
+    type: 'bar',
+    data: { labels: data.map(function (d) { return d.month; }), datasets: datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: true, position: 'top', labels: { font: { size: 10 }, boxWidth: 10, padding: 10 } },
+        tooltip: {
+          callbacks: {
+            label: function (c) { return c.dataset.label + ': ' + (c.raw !== null ? fNum(c.raw) : '–'); },
+            afterBody: function (items) {
+              // Hiển thị tháng prev period tương ứng trong tooltip
+              if (!prevData || !prevData.length) return [];
+              var idx = items[0] ? items[0].dataIndex : -1;
+              if (idx < 0 || !prevData[idx]) return [];
+              return ['── prev: ' + prevData[idx].month];
+            }
+          }
+        }
+      },
+      scales: {
+        x: { grid: { display: false }, ticks: { font: { size: 9.5 } } },
+        y: { grid: { color: getChartDefaults().gridY }, ticks: { callback: function (v) { return fNum(v); } } }
+      }
+    }
+  });
+
+  var metaEl = document.getElementById('bkTrendMeta');
+  metaEl.textContent = data.length + ' tháng' + (prevLabel ? ' · vs ' + prevLabel : '');
+}
+
+// ── Budget Donut + Bars với prev cast comparison ──
+function renderBkBudget(d) {
+  destroyChart('bkBudget');
+  var data = d.productCatBreakdown || [];
+  var filtered = data.filter(function (x) { return (x.cast || 0) > 0; });
+  var totalBudget = d.kpis.totalCastBudget;
+  var prevProdCatData = d.prevProdCatData || null;
+  var prevTotalCast = prevProdCatData
+    ? Object.values(prevProdCatData).reduce(function (s, v) { return s + (v.cast || 0); }, 0) : 0;
+
+  document.getElementById('bkBudgetMeta').textContent = fVND(totalBudget) + ' tổng cast';
+  document.getElementById('bkBudgetTotal').textContent = fVND(totalBudget);
+  if (!filtered.length) return;
+
+  var labels = filtered.map(function (x) { return x.productCat || ''; });
+  var vals = filtered.map(function (x) { return x.cast || 0; });
+  var colors = labels.map(function (l, i) { return PROD_COLORS[l] || CAT_COLORS[i % CAT_COLORS.length]; });
+  var ctx = document.getElementById('bkBudgetChart').getContext('2d');
+  CHARTS.bkBudget = new Chart(ctx, {
+    type: 'doughnut',
+    data: { labels: labels, datasets: [{ data: vals, backgroundColor: colors, borderWidth: 0, hoverOffset: 6 }] },
+    options: {
+      responsive: true, maintainAspectRatio: false, cutout: '68%',
+      plugins: { tooltip: { callbacks: { label: function (c) { return c.label + ': ' + fVND(c.raw) + ' (' + fPct(c.raw / totalBudget * 100) + ')'; } } } }
+    }
+  });
+
+  var maxCast = Math.max.apply(null, vals.concat([1]));
+  document.getElementById('bkBudgetBars').innerHTML = filtered.map(function (x, i) {
+    var prevCast = prevProdCatData && prevProdCatData[x.productCat] ? prevProdCatData[x.productCat].cast || 0 : null;
+    var delta = prevCast !== null ? fDelta(x.cast || 0, prevCast, { fmt: 'vnd' }) : null;
+    var deltaHtml = delta
+      ? '<span class="hbar-inline-delta ' + delta.cls + '">' + delta.html + '</span>' : '';
+    return '<div class="hbar-item">'
+      + '<div class="hbar-header"><span class="hbar-label">' + x.productCat + '</span>'
+      + '<div class="hbar-val-wrap"><span class="hbar-val">' + fVND(x.cast || 0) + '</span>' + deltaHtml + '</div></div>'
+      + '<div class="hbar-bg"><div class="hbar-fill" style="width:' + ((x.cast || 0) / maxCast * 100) + '%;background:' + colors[i] + '"></div></div>'
+      + '</div>';
+  }).join('');
+}
+
+function renderBkTier(data, prevTierCounts) {
+  destroyChart('bkTier');
+  if (!data || !data.length) return;
+  var labels = data.map(function (d) { return d.tier; });
+  var vals = data.map(function (d) { return d.count; });
+  var colors = labels.map(function (l) { return TIER_COLORS[l] || '#666'; });
+  var ctx = document.getElementById('bkTierChart').getContext('2d');
+  CHARTS.bkTier = new Chart(ctx, {
+    type: 'doughnut',
+    data: { labels: labels, datasets: [{ data: vals, backgroundColor: colors, borderWidth: 0, hoverOffset: 6 }] },
+    options: { responsive: true, maintainAspectRatio: false, cutout: '65%', plugins: { tooltip: { callbacks: { label: function (c) { return c.label + ': ' + c.raw + ' creators'; } } } } }
+  });
+  var total = vals.reduce(function (s, v) { return s + v; }, 0);
+  document.getElementById('bkTierLegend').innerHTML = data.map(function (d, i) {
+    var prevCount = prevTierCounts ? (prevTierCounts[d.tier] || 0) : null;
+    var delta = prevCount !== null ? fDelta(d.count, prevCount) : null;
+    var deltaHtml = delta ? '<span class="legend-delta ' + delta.cls + '">' + delta.html + '</span>' : '';
+    return '<div class="legend-item"><div class="legend-dot" style="background:' + colors[i] + '"></div>'
+      + d.tier + ' (' + fPct(d.count / total * 100) + ')' + deltaHtml + '</div>';
+  }).join('');
+  document.getElementById('bkTierMeta').textContent = data.filter(function (d) { return d.tier !== 'Unknown'; }).reduce(function (s, d) { return s + d.count; }, 0) + ' có tier';
+}
+
+function renderBkCategory(data, prevCatCounts) {
+  if (!data || !data.length) return;
+  var max = Math.max.apply(null, data.map(function (d) { return d.count; }).concat([1]));
+  document.getElementById('bkCatBars').innerHTML = data.slice(0, 8).map(function (d, i) {
+    var prevCount = prevCatCounts ? (prevCatCounts[d.category] || 0) : null;
+    var delta = prevCount !== null ? fDelta(d.count, prevCount) : null;
+    var deltaHtml = delta ? '<span class="hbar-inline-delta ' + delta.cls + '">' + delta.html + '</span>' : '';
+    return '<div class="hbar-item">'
+      + '<div class="hbar-header"><span class="hbar-label">' + d.category + '</span>'
+      + '<div class="hbar-val-wrap"><span class="hbar-val">' + fNum(d.count) + '</span>' + deltaHtml + '</div></div>'
+      + '<div class="hbar-bg"><div class="hbar-fill" style="width:' + (d.count / max * 100) + '%;background:' + CAT_COLORS[i % CAT_COLORS.length] + '"></div></div>'
+      + '</div>';
+  }).join('');
+  document.getElementById('bkCatMeta').textContent = data.length + ' loại';
+}
+
+function renderBkProduct(data, prevProdCatData) {
+  destroyChart('bkProd');
+  if (!data || !data.length) return;
+  var labels = data.map(function (d) { return d.productCat; });
+  var vals = data.map(function (d) { return d.count; });
+  var colors = labels.map(function (l, i) { return PROD_COLORS[l] || CAT_COLORS[i % CAT_COLORS.length]; });
+  var ctx = document.getElementById('bkProdChart').getContext('2d');
+  CHARTS.bkProd = new Chart(ctx, {
+    type: 'doughnut',
+    data: { labels: labels, datasets: [{ data: vals, backgroundColor: colors, borderWidth: 0, hoverOffset: 6 }] },
+    options: { responsive: true, maintainAspectRatio: false, cutout: '65%', plugins: { tooltip: { callbacks: { label: function (c) { return c.label + ': ' + c.raw; } } } } }
+  });
+  var total = vals.reduce(function (s, v) { return s + v; }, 0);
+  document.getElementById('bkProdLegend').innerHTML = data.map(function (d, i) {
+    var prevCount = prevProdCatData && prevProdCatData[d.productCat] ? prevProdCatData[d.productCat].count || 0 : null;
+    var delta = prevCount !== null ? fDelta(d.count, prevCount) : null;
+    var deltaHtml = delta ? '<span class="legend-delta ' + delta.cls + '">' + delta.html + '</span>' : '';
+    return '<div class="legend-item"><div class="legend-dot" style="background:' + colors[i] + '"></div>'
+      + d.productCat + ' (' + fPct(d.count / total * 100) + ')' + deltaHtml + '</div>';
+  }).join('');
+  document.getElementById('bkProdMeta').textContent = data.length + ' danh mục';
+}
+
+function renderBkGender(data, prevGenderCounts) {
+  destroyChart('bkGender');
+  if (!data || !data.length) return;
+  var labels = data.map(function (d) { return d.gender; });
+  var vals = data.map(function (d) { return d.count; });
+  var colors = labels.map(function (l) { return GENDER_COLORS[l] || '#666'; });
+  var ctx = document.getElementById('bkGenderChart').getContext('2d');
+  CHARTS.bkGender = new Chart(ctx, {
+    type: 'doughnut',
+    data: { labels: labels, datasets: [{ data: vals, backgroundColor: colors, borderWidth: 0, hoverOffset: 6 }] },
+    options: { responsive: true, maintainAspectRatio: false, cutout: '60%', plugins: { tooltip: { callbacks: { label: function (c) { return c.label + ': ' + c.raw; } } } } }
+  });
+  var total = vals.reduce(function (s, v) { return s + v; }, 0);
+  document.getElementById('bkGenderLegend').innerHTML = data.map(function (d, i) {
+    var prevCount = prevGenderCounts ? (prevGenderCounts[d.gender] || 0) : null;
+    var delta = prevCount !== null ? fDelta(d.count, prevCount) : null;
+    var deltaHtml = delta ? '<span class="legend-delta ' + delta.cls + '">' + delta.html + '</span>' : '';
+    return '<div class="legend-item"><div class="legend-dot" style="background:' + colors[i] + '"></div>'
+      + d.gender + ' (' + fPct(d.count / total * 100) + ')' + deltaHtml + '</div>';
+  }).join('');
+}
+
+// prevCountMap: optional { [labelValue]: prevCount } — nếu có thì show delta inline
+function renderHBars(containerId, data, labelKey, valKey, color, maxItems, prevCountMap) {
+  maxItems = maxItems || 10;
+  var el = document.getElementById(containerId);
+  if (!data || !data.length) { el.innerHTML = '<div class="empty-state" style="padding:20px"><div class="empty-text">Không có dữ liệu</div></div>'; return; }
+  var slice = data.slice(0, maxItems);
+  var max = Math.max.apply(null, slice.map(function (d) { return d[valKey] || 0; }).concat([1]));
+  el.innerHTML = slice.map(function (d) {
+    var prevCount = prevCountMap ? (prevCountMap[d[labelKey]] || 0) : null;
+    var delta = prevCount !== null ? fDelta(d[valKey] || 0, prevCount) : null;
+    var deltaHtml = delta ? '<span class="hbar-inline-delta ' + delta.cls + '">' + delta.html + '</span>' : '';
+    return '<div class="hbar-item">'
+      + '<div class="hbar-header"><span class="hbar-label">' + d[labelKey] + '</span>'
+      + '<div class="hbar-val-wrap"><span class="hbar-val">' + fNum(d[valKey]) + '</span>' + deltaHtml + '</div></div>'
+      + '<div class="hbar-bg"><div class="hbar-fill" style="width:' + ((d[valKey] || 0) / max * 100) + '%;background:' + color + '"></div></div>'
+      + '</div>';
+  }).join('');
+}
+
+function renderApproval(flow) {
+  function renderStep(title, items) {
+    var total = items.reduce(function (s, i) { return s + i.count; }, 0) || 1;
+    var rows = items.map(function (item) {
+      var col = APPROVAL_COLORS[item.label] || 'var(--t3)';
+      return '<div class="approval-item">'
+        + '<div class="approval-badge"><div class="approval-dot" style="background:' + col + '"></div><span class="approval-name">' + item.label + '</span></div>'
+        + '<span class="approval-count">' + item.count + '</span>'
+        + '</div>'
+        + '<div class="approval-bar-bg"><div class="approval-bar-fill" style="width:' + (item.count / total * 100) + '%;background:' + col + '"></div></div>';
+    }).join('');
+    return '<div class="approval-step"><div class="approval-step-title">' + title + '</div>' + rows + '</div>';
+  }
+  document.getElementById('bkApproval').innerHTML =
+    renderStep('Revu đề xuất', flow.revu || [])
+    + '<div class="approval-arrow">›</div>'
+    + renderStep('Brand chọn', flow.brand || [])
+    + '<div class="approval-arrow">›</div>'
+    + renderStep('Reviewer xác nhận', flow.reviewer || []);
+}
+
+function renderBkInsights(d) {
+  var k = d.kpis, insights = [];
+  if (k.bookingRate < 50) {
+    insights.push({ icon: '⚠️', color: 'var(--amber)', title: 'Booking Rate thấp', desc: 'Chỉ ' + fPct(k.bookingRate) + ' creator được chốt booking. Cần xem lại tiêu chí lọc hoặc quy trình tiếp cận.' });
+  } else {
+    insights.push({ icon: '✅', color: 'var(--green)', title: 'Booking Rate ổn định', desc: fPct(k.bookingRate) + ' creator được chốt booking. Quy trình lọc đang hoạt động hiệu quả.' });
+  }
+  if (k.deliveryRate > 0 && k.deliveryRate < 70) {
+    insights.push({ icon: '📦', color: 'var(--red)', title: 'Tỷ lệ giao hàng cần cải thiện', desc: 'Chỉ ' + fPct(k.deliveryRate) + ' creator đã nhận được hàng. Cần theo dõi vận chuyển chặt hơn.' });
+  }
+  if (k.postingRate > 0) {
+    var isGoodPost = k.postingRate >= 80;
+    insights.push({ icon: isGoodPost ? '✅' : '⚠️', color: isGoodPost ? 'var(--green)' : 'var(--amber)', title: 'Tỷ lệ đăng bài', desc: fPct(k.postingRate) + ' creator đã nhận hàng và đăng bài. ' + (isGoodPost ? 'Hiệu quả tốt!' : 'Cần follow-up thêm để tăng tỷ lệ hoàn thành.') });
+  }
+  var topTier = (d.tierBreakdown || []).filter(function (t) { return t.tier !== 'Unknown'; })[0];
+  if (topTier) insights.push({ icon: '📊', color: 'var(--purple)', title: 'Tier chủ đạo: ' + topTier.tier, desc: fNum(topTier.count) + ' creators (' + fPct(topTier.count / k.total * 100) + ') thuộc tier ' + topTier.tier + '. Đây là nhóm quan trọng nhất trong portfolio.' });
+  var topProd = (d.productCatBreakdown || [])[0];
+  if (topProd) insights.push({ icon: '🧴', color: 'var(--teal)', title: 'Sản phẩm: ' + topProd.productCat, desc: fNum(topProd.count) + ' KOC booking cho nhóm "' + topProd.productCat + '" (' + fPct(topProd.count / k.total * 100) + ' tổng). Phân bổ nguồn lực phù hợp.' });
+  if (k.totalCastBudget > 0) {
+    var budgetNote = k.rowsWithCast < k.totalBooked ? 'Còn ' + (k.totalBooked - k.rowsWithCast) + ' creators chưa có cast budget.' : '';
+    insights.push({ icon: '💡', color: 'var(--acc)', title: 'Ngân sách Cast', desc: 'Tổng cast: ' + fVND(k.totalCastBudget) + ' cho ' + k.rowsWithCast + ' creators (avg ' + fVND(k.avgCast) + '/KOC). ' + budgetNote });
+  }
+  document.getElementById('bkInsights').innerHTML = insights.map(function (ins) {
+    return '<div class="insight-card" style="--i-color:' + ins.color + '"><div class="insight-icon">' + ins.icon + '</div><div class="insight-title">' + ins.title + '</div><div class="insight-desc">' + ins.desc + '</div></div>';
+  }).join('');
+}
+
+// ── BK Table ──────────────────────────────────────
+function filterTable(prefix) {
+  var rows = prefix === 'bk' ? bkAllRows : fcAllRows;
+  var search = (document.getElementById(prefix + 'Search').value || '').toLowerCase();
+  var filtered = rows.filter(function (r) {
+    if (search) {
+      var hay = ((r.handle || '') + (r.nickname || '') + (r.product || '') + (r.productCat || '') + (r.category || '')).toLowerCase();
+      if (hay.indexOf(search) < 0) return false;
+    }
+    if (prefix === 'bk') {
+      var sf = document.getElementById('bkStatusFilter').value;
+      var tf = document.getElementById('bkTierFilter').value;
+      if (sf && r.status !== sf) return false;
+      if (tf && r.tier !== tf) return false;
+    }
+    if (prefix === 'fc') {
+      var tf2 = document.getElementById('fcTierFilter').value;
+      var cf = document.getElementById('fcContentFilter').value;
+      if (tf2 && r.tier !== tf2) return false;
+      if (cf && r.contentStatus !== cf) return false;
+    }
+    return true;
+  });
+  var sc = prefix === 'bk' ? bkSortCol : fcSortCol;
+  var sd = prefix === 'bk' ? bkSortDir : fcSortDir;
+  if (sc) {
+    filtered.sort(function (a, b) {
+      var av = a[sc] || '', bv = b[sc] || '';
+      return typeof av === 'number' ? (av - bv) * sd : String(av).localeCompare(String(bv)) * sd;
+    });
+  }
+  document.getElementById(prefix + 'TableCount').textContent = filtered.length + ' / ' + rows.length + ' KOC';
+  document.getElementById(prefix + 'TableMeta').textContent = filtered.length + ' creators';
+  document.getElementById(prefix + 'TableBody').innerHTML = filtered.map(function (r, i) {
+    return prefix === 'bk' ? renderBkRow(r, i) : renderFcRow(r, i);
+  }).join('');
+}
+
+function renderBkRow(r, i) {
+  var link = r.linkPost ? '<a href="' + r.linkPost + '" target="_blank" style="color:var(--acc);font-size:10px">▶ Xem</a>' : '–';
+  var profLink = r.profile ? '<a href="' + r.profile + '" target="_blank" style="color:var(--acc);text-decoration:none">' + (r.handle || r.nickname || '–') + '</a>' : (r.handle || r.nickname || '–');
+  return '<tr>'
+    + '<td class="td-dim td-mono">' + (i + 1) + '</td>'
+    + '<td>' + profLink + '</td>'
+    + '<td class="td-mono td-dim">' + (r.monthLH || '–') + '</td>'
+    + '<td>' + tierBadge(r.tier) + '</td>'
+    + '<td class="td-dim">' + (r.category || '–') + '</td>'
+    + '<td class="td-dim">' + (r.gender || '–') + '</td>'
+    + '<td class="td-dim">' + (r.city || '–') + '</td>'
+    + '<td class="td-dim">' + (r.productCat || '–') + '</td>'
+    + '<td class="td-dim" style="max-width:140px;overflow:hidden;text-overflow:ellipsis">' + (r.product || '–') + '</td>'
+    + '<td>' + badge(r.revuChoice) + '</td>'
+    + '<td>' + badge(r.brandChoice) + '</td>'
+    + '<td>' + badge(r.reviewerConfirm) + '</td>'
+    + '<td>' + badge(r.shippingStatus) + '</td>'
+    + '<td>' + badge(r.contentStatus) + '</td>'
+    + '<td class="td-mono">' + (r.cast > 0 ? fVND(r.cast) : '–') + '</td>'
+    + '<td>' + link + '</td>'
+    + '</tr>';
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+  document.querySelectorAll('#bkTable th[data-col]').forEach(function (th) {
+    th.addEventListener('click', function () {
+      if (bkSortCol === th.dataset.col) bkSortDir *= -1; else { bkSortCol = th.dataset.col; bkSortDir = 1; }
+      document.querySelectorAll('#bkTable th').forEach(function (t) { t.classList.remove('asc', 'desc'); });
+      th.classList.add(bkSortDir === 1 ? 'asc' : 'desc');
+      filterTable('bk');
+    });
+  });
+  document.querySelectorAll('#fcTable th[data-col]').forEach(function (th) {
+    th.addEventListener('click', function () {
+      if (fcSortCol === th.dataset.col) fcSortDir *= -1; else { fcSortCol = th.dataset.col; fcSortDir = 1; }
+      document.querySelectorAll('#fcTable th').forEach(function (t) { t.classList.remove('asc', 'desc'); });
+      th.classList.add(fcSortDir === 1 ? 'asc' : 'desc');
+      filterTable('fc');
+    });
+  });
+});
+
+// ════════════════════════════════════════════
+// FREECAST RENDER
+// ════════════════════════════════════════════
+function renderFreecast(d) {
+  if (!d || !d.ok) { showError(d ? d.error : 'Không tải được dữ liệu'); return; }
+  buildMonthGrid(d.meta.months);
+  buildProdCatFilter(d.meta.productCats);
+  renderFcKpis(d.kpis, d.prevKpis, d.prevLabel);
+  renderPipeline('fcPipeline', d.pipeline, 'fcPipeMeta', d.prevPipelineCounts, d.prevLabel);
+  renderFcTrend(d.monthlyTrend, d.prevMonthlyTrend, d.prevLabel);
+  renderFcSource(d.sourceBreakdown, d.kpis.total, d.prevSourceCounts);
+  renderFcTier(d.tierBreakdown, d.prevTierCounts);
+  renderHBars('fcCatBars', d.categoryBreakdown, 'category', 'count', CAT_COLORS[0], 8, d.prevCatCounts);
+  renderFcProduct(d.productCatBreakdown, d.prevProdCatData);
+  renderFcGender(d.genderBreakdown, d.prevGenderCounts);
+  renderHBars('fcProdNameBars', d.productNameBreakdown, 'product', 'count', TIER_COLORS['≥ 1M'], 10, d.prevProdNameCounts);
+  renderFcContent(d.contentTypeBreakdown);
+  renderFcInsights(d);
+  fcAllRows = d.creatorList;
+  filterTable('fc');
+}
+
+// ── v1.4: Freecast KPI Cards ──────────────────────
+function renderFcKpis(k, prevK, prevLabel) {
+  var compLbl = prevLabel ? '<div class="kpi-comp-lbl">vs ' + prevLabel + '</div>' : '';
+
+  function card(label, val, sub, color, icon, delta) {
+    return '<div class="kpi-card" style="--kpi-color:' + color + '">'
+      + '<div class="kpi-label">' + label + '</div>'
+      + '<div class="kpi-val">' + val + '</div>'
+      + '<div class="kpi-sub">' + sub + '</div>'
+      + (delta ? renderDeltaHtml(delta) + compLbl : '')
+      + '<div class="kpi-icon">' + icon + '</div>'
+      + '</div>';
+  }
+
+  var cards = [
+    card('Tổng danh sách', fNum(k.total), 'Creators Freecast', 'var(--blue)', '🎁',
+      prevK ? fDelta(k.total, prevK.total) : null),
+
+    card('Đã đăng', fNum(k.totalPosted), fPct(k.completionRate) + ' completion rate', 'var(--green)', '✅',
+      prevK ? fDelta(k.totalPosted, prevK.totalPosted) : null),
+
+    card('Đã nhận hàng', fNum(k.totalReceived), fPct(k.receiveRate) + ' receive rate', 'var(--teal)', '📦',
+      prevK ? fDelta(k.totalReceived, prevK.totalReceived) : null),
+
+    card('Đang vận chuyển', fNum(k.totalTransit), 'Đang trên đường', 'var(--amber)', '🚚',
+      prevK ? fDelta(k.totalTransit, prevK.totalTransit, { higherIsBetter: false }) : null),
+
+    card('Chưa đăng', fNum(k.totalNotPost), 'Cần follow-up', 'var(--red)', '⏳',
+      prevK ? fDelta(k.totalNotPost, prevK.totalNotPost, { higherIsBetter: false }) : null),
+
+    card('Post Rate', fPct(k.postRate), 'Nhận hàng → đăng bài', 'var(--acc)', '📈',
+      prevK ? fDelta(k.postRate, prevK.postRate, { fmt: 'pp' }) : null)
+  ];
+
+  document.getElementById('fcKpis').innerHTML = cards.join('');
+}
+
+// ── v1.4: Freecast Trend Chart ────────────────────
+function renderFcTrend(data, prevData, prevLabel) {
+  destroyChart('fcTrend');
+  if (!data || !data.length) return;
+  var ctx = document.getElementById('fcTrendChart').getContext('2d');
+
+  var datasets = [
+    {
+      label: 'Tổng', type: 'bar',
+      data: data.map(function (d) { return d.total; }),
+      backgroundColor: cAlpha('#60a5fa', .6), borderRadius: 4, order: 2
+    },
+    {
+      label: 'Đã nhận', type: 'bar',
+      data: data.map(function (d) { return d.received; }),
+      backgroundColor: cAlpha('#34d399', .8), borderRadius: 4, order: 2
+    },
+    {
+      label: 'Đã đăng', type: 'bar',
+      data: data.map(function (d) { return d.posted; }),
+      backgroundColor: cAlpha('#e87040', .9), borderRadius: 4, order: 2
+    }
+  ];
+
+  if (prevData && prevData.length) {
+    var prevTotals = data.map(function (_, i) { return prevData[i] ? prevData[i].total : null; });
+    var prevPosted = data.map(function (_, i) { return prevData[i] ? prevData[i].posted : null; });
+    datasets.push({
+      label: 'Tổng (prev)', type: 'line',
+      data: prevTotals,
+      borderColor: '#fbbf24', borderWidth: 1.5,
+      borderDash: [5, 4], pointRadius: 3, pointStyle: 'rectRot',
+      pointBackgroundColor: '#fbbf24', pointBorderColor: '#fbbf24',
+      fill: false, tension: 0.3, order: 1, spanGaps: true
+    });
+    datasets.push({
+      label: 'Đăng (prev)', type: 'line',
+      data: prevPosted,
+      borderColor: '#818cf8', borderWidth: 1.5,
+      borderDash: [5, 4], pointRadius: 3, pointStyle: 'rectRot',
+      pointBackgroundColor: '#818cf8', pointBorderColor: '#818cf8',
+      fill: false, tension: 0.3, order: 1, spanGaps: true
+    });
+  }
+
+  CHARTS.fcTrend = new Chart(ctx, {
+    type: 'bar',
+    data: { labels: data.map(function (d) { return d.month; }), datasets: datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: true, position: 'top', labels: { font: { size: 10 }, boxWidth: 10, padding: 10 } },
+        tooltip: {
+          callbacks: {
+            label: function (c) { return c.dataset.label + ': ' + (c.raw !== null ? fNum(c.raw) : '–'); },
+            afterBody: function (items) {
+              if (!prevData || !prevData.length) return [];
+              var idx = items[0] ? items[0].dataIndex : -1;
+              if (idx < 0 || !prevData[idx]) return [];
+              return ['── prev: ' + prevData[idx].month];
+            }
+          }
+        }
+      },
+      scales: {
+        x: { grid: { display: false }, ticks: { font: { size: 9.5 } } },
+        y: { grid: { color: getChartDefaults().gridY }, ticks: { callback: function (v) { return fNum(v); } } }
+      }
+    }
+  });
+}
+
+function renderFcSource(data, total, prevSourceCounts) {
+  destroyChart('fcSource');
+  if (!data || !data.length) return;
+  var labels = data.map(function (d) { return d.source; });
+  var vals = data.map(function (d) { return d.count; });
+  var colors = labels.map(function (l, i) { return SOURCE_COLORS[l] || CAT_COLORS[i % CAT_COLORS.length]; });
+  var ctx = document.getElementById('fcSourceChart').getContext('2d');
+  CHARTS.fcSource = new Chart(ctx, {
+    type: 'doughnut',
+    data: { labels: labels, datasets: [{ data: vals, backgroundColor: colors, borderWidth: 0, hoverOffset: 6 }] },
+    options: { responsive: true, maintainAspectRatio: false, cutout: '68%', plugins: { tooltip: { callbacks: { label: function (c) { return c.label + ': ' + c.raw + ' (' + fPct(c.raw / total * 100) + ')'; } } } } }
+  });
+  document.getElementById('fcSourceTotal').textContent = fNum(total);
+  var max = Math.max.apply(null, vals.concat([1]));
+  document.getElementById('fcSourceBars').innerHTML = data.map(function (d, i) {
+    var prevCount = prevSourceCounts ? (prevSourceCounts[d.source] || 0) : null;
+    var delta = prevCount !== null ? fDelta(d.count, prevCount) : null;
+    var deltaHtml = delta ? '<span class="hbar-inline-delta ' + delta.cls + '">' + delta.html + '</span>' : '';
+    return '<div class="hbar-item">'
+      + '<div class="hbar-header"><span class="hbar-label">' + d.source + '</span>'
+      + '<div class="hbar-val-wrap"><span class="hbar-val">' + d.count + '</span>' + deltaHtml + '</div></div>'
+      + '<div class="hbar-bg"><div class="hbar-fill" style="width:' + (d.count / max * 100) + '%;background:' + colors[i] + '"></div></div>'
+      + '</div>';
+  }).join('');
+}
+
+function renderFcTier(data, prevTierCounts) {
+  destroyChart('fcTier');
+  if (!data || !data.length) return;
+  var labels = data.map(function (d) { return d.tier; });
+  var vals = data.map(function (d) { return d.count; });
+  var colors = labels.map(function (l) { return TIER_COLORS[l] || '#666'; });
+  var ctx = document.getElementById('fcTierChart').getContext('2d');
+  CHARTS.fcTier = new Chart(ctx, {
+    type: 'doughnut',
+    data: { labels: labels, datasets: [{ data: vals, backgroundColor: colors, borderWidth: 0, hoverOffset: 6 }] },
+    options: { responsive: true, maintainAspectRatio: false, cutout: '65%', plugins: { tooltip: { callbacks: { label: function (c) { return c.label + ': ' + c.raw; } } } } }
+  });
+  var total = vals.reduce(function (s, v) { return s + v; }, 0);
+  document.getElementById('fcTierLegend').innerHTML = data.map(function (d, i) {
+    var prevCount = prevTierCounts ? (prevTierCounts[d.tier] || 0) : null;
+    var delta = prevCount !== null ? fDelta(d.count, prevCount) : null;
+    var deltaHtml = delta ? '<span class="legend-delta ' + delta.cls + '">' + delta.html + '</span>' : '';
+    return '<div class="legend-item"><div class="legend-dot" style="background:' + colors[i] + '"></div>'
+      + d.tier + ' (' + fPct(d.count / total * 100) + ')' + deltaHtml + '</div>';
+  }).join('');
+}
+
+function renderFcProduct(data, prevProdCatData) {
+  destroyChart('fcProd');
+  if (!data || !data.length) return;
+  var labels = data.map(function (d) { return d.productCat; });
+  var vals = data.map(function (d) { return d.count; });
+  var colors = labels.map(function (l, i) { return PROD_COLORS[l] || CAT_COLORS[i % CAT_COLORS.length]; });
+  var ctx = document.getElementById('fcProdChart').getContext('2d');
+  CHARTS.fcProd = new Chart(ctx, {
+    type: 'doughnut',
+    data: { labels: labels, datasets: [{ data: vals, backgroundColor: colors, borderWidth: 0, hoverOffset: 6 }] },
+    options: { responsive: true, maintainAspectRatio: false, cutout: '65%', plugins: { tooltip: { callbacks: { label: function (c) { return c.label + ': ' + c.raw; } } } } }
+  });
+  var total = vals.reduce(function (s, v) { return s + v; }, 0);
+  document.getElementById('fcProdLegend').innerHTML = data.map(function (d, i) {
+    var prevCount = prevProdCatData && prevProdCatData[d.productCat] ? prevProdCatData[d.productCat].count || 0 : null;
+    var delta = prevCount !== null ? fDelta(d.count, prevCount) : null;
+    var deltaHtml = delta ? '<span class="legend-delta ' + delta.cls + '">' + delta.html + '</span>' : '';
+    return '<div class="legend-item"><div class="legend-dot" style="background:' + colors[i] + '"></div>'
+      + d.productCat + ' (' + fPct(d.count / total * 100) + ')' + deltaHtml + '</div>';
+  }).join('');
+}
+
+function renderFcGender(data, prevGenderCounts) {
+  destroyChart('fcGender');
+  if (!data || !data.length) return;
+  var labels = data.map(function (d) { return d.gender; });
+  var vals = data.map(function (d) { return d.count; });
+  var colors = labels.map(function (l) { return GENDER_COLORS[l] || '#666'; });
+  var ctx = document.getElementById('fcGenderChart').getContext('2d');
+  CHARTS.fcGender = new Chart(ctx, {
+    type: 'doughnut',
+    data: { labels: labels, datasets: [{ data: vals, backgroundColor: colors, borderWidth: 0, hoverOffset: 6 }] },
+    options: { responsive: true, maintainAspectRatio: false, cutout: '60%', plugins: { tooltip: { callbacks: { label: function (c) { return c.label + ': ' + c.raw; } } } } }
+  });
+  var total = vals.reduce(function (s, v) { return s + v; }, 0);
+  document.getElementById('fcGenderLegend').innerHTML = data.map(function (d, i) {
+    var prevCount = prevGenderCounts ? (prevGenderCounts[d.gender] || 0) : null;
+    var delta = prevCount !== null ? fDelta(d.count, prevCount) : null;
+    var deltaHtml = delta ? '<span class="legend-delta ' + delta.cls + '">' + delta.html + '</span>' : '';
+    return '<div class="legend-item"><div class="legend-dot" style="background:' + colors[i] + '"></div>'
+      + d.gender + ' (' + fPct(d.count / total * 100) + ')' + deltaHtml + '</div>';
+  }).join('');
+}
+
+function renderFcContent(data) {
+  destroyChart('fcContent');
+  if (!data || !data.length) return;
+  var ctx = document.getElementById('fcContentChart').getContext('2d');
+  CHARTS.fcContent = new Chart(ctx, {
+    type: 'pie',
+    data: { labels: data.map(function (d) { return d.type; }), datasets: [{ data: data.map(function (d) { return d.count; }), backgroundColor: CAT_COLORS, borderWidth: 0 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: true, position: 'bottom', labels: { font: { size: 10 }, boxWidth: 10, padding: 8 } }, tooltip: { callbacks: { label: function (c) { return c.label + ': ' + c.raw; } } } } }
+  });
+}
+
+function renderFcInsights(d) {
+  var k = d.kpis, insights = [];
+  if (k.completionRate >= 60) {
+    insights.push({ icon: '🏆', color: 'var(--green)', title: 'Completion Rate tốt', desc: fPct(k.completionRate) + ' creators đã đăng bài. Hiệu quả chương trình Freecast đang tốt.' });
+  } else {
+    insights.push({ icon: '⚠️', color: 'var(--amber)', title: 'Completion Rate cần cải thiện', desc: 'Chỉ ' + fPct(k.completionRate) + ' creators đã đăng bài. Cần follow-up nhóm đã nhận hàng nhưng chưa đăng.' });
+  }
+  var pendingPost = k.totalReceived - k.totalPosted;
+  if (pendingPost > 0) insights.push({ icon: '📝', color: 'var(--amber)', title: pendingPost + ' creators cần follow-up', desc: 'Đã nhận hàng nhưng chưa đăng bài. Đây là nhóm cần ưu tiên nhắc nhở ngay.' });
+  var topSrc = (d.sourceBreakdown || [])[0];
+  if (topSrc) insights.push({ icon: '🔗', color: 'var(--blue)', title: 'Nguồn chủ đạo: ' + topSrc.source, desc: fNum(topSrc.count) + ' creators (' + fPct(topSrc.count / k.total * 100) + ') đến từ ' + topSrc.source + '. Cần duy trì và mở rộng kênh này.' });
+  var topProd = (d.productCatBreakdown || [])[0];
+  if (topProd) { var postRate = topProd.count > 0 ? topProd.posted / topProd.count * 100 : 0; insights.push({ icon: '🧴', color: 'var(--teal)', title: topProd.productCat + ': ' + fPct(postRate) + ' post rate', desc: 'Nhóm sản phẩm "' + topProd.productCat + '" có ' + topProd.count + ' creators, đã đăng ' + topProd.posted + ' bài.' }); }
+  var smallTier = (d.tierBreakdown || []).filter(function (t) { return t.tier === '< 10K'; })[0];
+  if (smallTier && smallTier.count > 0) insights.push({ icon: '💡', color: 'var(--purple)', title: smallTier.count + ' micro-creators (< 10K)', desc: 'Nhóm micro-creator thường có engagement cao hơn. Xem xét tăng tỷ trọng nhóm này trong mix.' });
+  if (k.totalTransit > k.totalReceived * 1.5) insights.push({ icon: '🚚', color: 'var(--red)', title: 'Tắc nghẽn khâu vận chuyển', desc: k.totalTransit + ' packages đang vận chuyển so với ' + k.totalReceived + ' đã nhận. Cần kiểm tra tình trạng giao hàng.' });
+  document.getElementById('fcInsights').innerHTML = insights.map(function (ins) {
+    return '<div class="insight-card" style="--i-color:' + ins.color + '"><div class="insight-icon">' + ins.icon + '</div><div class="insight-title">' + ins.title + '</div><div class="insight-desc">' + ins.desc + '</div></div>';
+  }).join('');
+}
+
+function renderFcRow(r, i) {
+  var link = r.linkPost ? '<a href="' + r.linkPost + '" target="_blank" style="color:var(--acc);font-size:10px">▶ Xem</a>' : '–';
+  var profLink = r.profile ? '<a href="' + r.profile + '" target="_blank" style="color:var(--acc);text-decoration:none">' + (r.handle || '–') + '</a>' : (r.handle || '–');
+  var srcCls = r.source === 'Brand' ? 'badge-orange' : r.source === 'Revu' ? 'badge-blue' : 'badge-dim';
+  return '<tr>'
+    + '<td class="td-dim td-mono">' + (i + 1) + '</td>'
+    + '<td>' + profLink + '</td>'
+    + '<td class="td-mono td-dim">' + (r.month || '–') + '</td>'
+    + '<td><span class="badge ' + srcCls + '">' + (r.source || '–') + '</span></td>'
+    + '<td>' + tierBadge(r.tier) + '</td>'
+    + '<td class="td-dim">' + (r.category || '–') + '</td>'
+    + '<td class="td-dim">' + (r.gender || '–') + '</td>'
+    + '<td class="td-dim">' + (r.productCat || '–') + '</td>'
+    + '<td class="td-dim" style="max-width:130px;overflow:hidden;text-overflow:ellipsis">' + (r.product || '–') + '</td>'
+    + '<td>' + badge(r.shippingStatus) + '</td>'
+    + '<td>' + badge(r.contentStatus) + '</td>'
+    + '<td>' + link + '</td>'
+    + '</tr>';
+}
+
+// ── Theme Toggle ──────────────────────────────────
+function getChartDefaults() {
+  var isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+  return {
+    color:    isDark ? 'rgba(118,168,140,.9)'  : 'rgba(45,80,64,.8)',
+    border:   isDark ? 'rgba(0,200,100,.07)'   : 'rgba(0,0,0,.05)',
+    gridY:    isDark ? 'rgba(0,200,100,.055)'  : 'rgba(0,0,0,.04)',
+    ttBg:     isDark ? 'rgba(11,17,9,.97)'     : 'rgba(255,255,255,.99)',
+    ttTitle:  isDark ? 'rgb(218,248,230)'      : '#0a1e13',
+    ttBody:   isDark ? 'rgba(118,168,140,.9)'  : '#2d5040',
+    ttBorder: isDark ? 'rgba(0,200,100,.18)'   : 'rgba(0,149,74,.16)'
+  };
+}
+
+function applyChartDefaults() {
+  var cd = getChartDefaults();
+  Chart.defaults.color       = cd.color;
+  Chart.defaults.borderColor = cd.border;
+  Chart.defaults.plugins.tooltip.backgroundColor = cd.ttBg;
+  Chart.defaults.plugins.tooltip.titleColor      = cd.ttTitle;
+  Chart.defaults.plugins.tooltip.bodyColor       = cd.ttBody;
+  Chart.defaults.plugins.tooltip.borderColor     = cd.ttBorder;
+}
+
+function toggleTheme() {
+  var html  = document.documentElement;
+  var isDark = html.getAttribute('data-theme') !== 'light';
+  var next  = isDark ? 'light' : 'dark';
+  html.setAttribute('data-theme', next);
+  try { localStorage.setItem('arkopulse_theme', next); } catch(e) {}
+  applyChartDefaults();
+  // Re-render charts với màu mới
+  if (currentTab === 'booking'  && BK_DATA) renderBooking(BK_DATA);
+  if (currentTab === 'freecast' && FC_DATA) renderFreecast(FC_DATA);
+}
+
+function initTheme() {
+  var saved = null;
+  try { saved = localStorage.getItem('arkopulse_theme'); } catch(e) {}
+  if (saved === 'light' || saved === 'dark') {
+    document.documentElement.setAttribute('data-theme', saved);
+  }
+  applyChartDefaults();
+}
+
+// ── Export ────────────────────────────────────────
+function exportData() {
+  var tab = currentTab, data = tab === 'booking' ? BK_DATA : FC_DATA;
+  if (!data || !data.ok) return;
+  var rows = tab === 'booking' ? data.kocList : data.creatorList;
+  if (!rows || !rows.length) return;
+  var ws = XLSX.utils.json_to_sheet(rows), wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, tab === 'booking' ? 'Booking' : 'Freecast');
+  XLSX.writeFile(wb, 'ArkoPulse_' + tab + '_' + new Date().toISOString().slice(0, 10) + '.xlsx');
+}
+
+// ── Init ──────────────────────────────────────────
+window.addEventListener('load', function () {
+  initTheme();
+  // Set default date range = năm nay (T1 → tháng hiện tại)
+  var now = new Date();
+  var curYear  = now.getFullYear();
+  var curMonth = curYear + '-' + String(now.getMonth() + 1).padStart(2, '0');
+  drStart = curYear + '-01';
+  drEnd   = curMonth;
+  // Seed grid với các tháng năm nay ngay lập tức — không chờ data load
+  var seedMonths = [];
+  for (var mi = 1; mi <= now.getMonth() + 1; mi++) {
+    seedMonths.push(curYear + '-' + String(mi).padStart(2, '0'));
+  }
+  drAllMonths   = seedMonths;
+  drAvailMonths = seedMonths;
+  renderDrGrid();
+  attachDrGridEvents();
+  updateDrPill();
+  loadData(false);
+});
+</script>

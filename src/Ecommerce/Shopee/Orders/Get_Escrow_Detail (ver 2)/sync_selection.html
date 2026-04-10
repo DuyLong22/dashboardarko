@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <base target="_top">
+    <style>
+        body {
+            font-family: sans-serif;
+            padding: 20px;
+            color: #333;
+        }
+
+        h3 {
+            color: #ee4d2d;
+            margin-top: 0;
+        }
+
+        .sheet-list {
+            margin: 15px 0;
+            max-height: 200px;
+            overflow-y: auto;
+            border: 1px solid #eee;
+            padding: 10px;
+            border-radius: 4px;
+        }
+
+        .sheet-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .sheet-item input {
+            margin-right: 10px;
+        }
+
+        .footer {
+            margin-top: 20px;
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+        }
+
+        button {
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            border: none;
+        }
+
+        .btn-sync {
+            background: #ee4d2d;
+            color: white;
+        }
+
+        .btn-cancel {
+            background: #f5f5f5;
+            color: #666;
+        }
+
+        #loading {
+            display: none;
+            text-align: center;
+            margin-top: 10px;
+            font-style: italic;
+        }
+    </style>
+</head>
+
+<body>
+    <h3>🔄 Sync Selection</h3>
+    <p style="font-size: 13px;">Select sheets to synchronize immediately (Incremental Update):</p>
+
+    <div id="sheetList" class="sheet-list">
+        <div id="loadingSheets">Loading sheets...</div>
+    </div>
+
+    <div id="loading">Syncing... Please wait.</div>
+
+    <div class="footer">
+        <button class="btn-cancel" onclick="google.script.host.close()">Cancel</button>
+        <button id="syncBtn" class="btn-sync" onclick="startSync()">🚀 Sync Selected</button>
+    </div>
+
+    <script>
+        window.onload = function () {
+            google.script.run
+                .withSuccessHandler(renderSheets)
+                .getActiveSheetsFromConfig();
+        };
+
+        function renderSheets(sheets) {
+            const container = document.getElementById('sheetList');
+            container.innerHTML = '';
+
+            if (!sheets || sheets.length === 0) {
+                container.innerHTML = '<div style="color: #666; font-style: italic;">No active sheets found in Config.</div>';
+                document.getElementById('syncBtn').disabled = true;
+                return;
+            }
+
+            sheets.forEach(sheet => {
+                const div = document.createElement('div');
+                div.className = 'sheet-item';
+                div.innerHTML = `
+          <input type="checkbox" id="sh_${sheet}" value="${sheet}" checked>
+          <label for="sh_${sheet}">${sheet}</label>
+        `;
+                container.appendChild(div);
+            });
+        }
+
+        function startSync() {
+            const checkboxes = document.querySelectorAll('input[type="checkbox"]:checked');
+            const selected = Array.from(checkboxes).map(cb => cb.value);
+
+            if (selected.length === 0) {
+                alert('Please select at least one sheet.');
+                return;
+            }
+
+            document.getElementById('syncBtn').disabled = true;
+            document.getElementById('loading').style.display = 'block';
+
+            google.script.run
+                .withSuccessHandler(() => {
+                    alert('Sync process started for: ' + selected.join(', '));
+                    google.script.host.close();
+                })
+                .withFailureHandler(err => {
+                    alert('Error starting sync: ' + err);
+                    google.script.host.close();
+                })
+                .showSyncSelectionProgress(selected);
+        }
+    </script>
+</body>
+
+</html>

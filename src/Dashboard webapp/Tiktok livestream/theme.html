@@ -1,0 +1,241 @@
+<script>
+/* ═══════════════════════════════════════════════════════
+   LIVEPULSE · THEME MANAGER
+   Include this file in javascript.html at the very end:
+     <?!= include('theme') ?>
+   ═══════════════════════════════════════════════════════ */
+
+const ThemeManager = (() => {
+  const LS_KEY = 'livepulse_theme';
+  const ROOT   = document.documentElement;
+
+  /* ── 1. Read a CSS variable as a resolved colour string ── */
+  function cssVar(name) {
+    return getComputedStyle(ROOT).getPropertyValue(name).trim();
+  }
+
+  /* ── 2. Return a full colour palette snapshot for the active theme ── */
+  function palette() {
+    return {
+      bg      : cssVar('--bg'),
+      bg1     : cssVar('--bg1'),
+      bg2     : cssVar('--bg2'),
+      text    : cssVar('--text'),
+      t2      : cssVar('--t2'),
+      t3      : cssVar('--t3'),
+      t4      : cssVar('--t4'),
+      border  : cssVar('--border'),
+      border2 : cssVar('--border2'),
+      acc     : cssVar('--acc'),
+      acc2    : cssVar('--acc2'),
+      accDim  : cssVar('--acc-dim'),
+      accGlow : cssVar('--acc-glow'),
+      green   : cssVar('--green'),
+      red     : cssVar('--red'),
+      blue    : cssVar('--blue'),
+      purple  : cssVar('--purple'),
+      amber   : cssVar('--amber'),
+      teal    : cssVar('--teal'),
+      pink    : cssVar('--pink'),
+      greenD  : cssVar('--green-d'),
+      redD    : cssVar('--red-d'),
+      blueD   : cssVar('--blue-d'),
+      purpleD : cssVar('--purple-d'),
+      amberD  : cssVar('--amber-d'),
+      tealD   : cssVar('--teal-d'),
+    };
+  }
+
+  /* ── 3. Push palette into Chart.js global defaults ── */
+  function applyChartDefaults() {
+    const p = palette();
+    const isDark = ROOT.getAttribute('data-theme') !== 'light';
+
+    // Grid & tick defaults
+    Chart.defaults.color              = p.t2;
+    Chart.defaults.borderColor        = p.border;
+    Chart.defaults.scale.grid.color   = p.border;
+    Chart.defaults.scale.ticks.color  = p.t3;
+    Chart.defaults.plugins.legend.labels.color = p.t2;
+    Chart.defaults.plugins.tooltip.backgroundColor = p.bg1;
+    Chart.defaults.plugins.tooltip.titleColor       = p.text;
+    Chart.defaults.plugins.tooltip.bodyColor        = p.t2;
+    Chart.defaults.plugins.tooltip.borderColor      = p.border2;
+    Chart.defaults.plugins.tooltip.borderWidth      = 1;
+    Chart.defaults.plugins.tooltip.padding          = 10;
+    Chart.defaults.plugins.tooltip.cornerRadius     = 10;
+    Chart.defaults.plugins.tooltip.displayColors    = true;
+    Chart.defaults.plugins.tooltip.boxPadding       = 4;
+    Chart.defaults.font.family = '"Work Sans", sans-serif';
+  }
+
+  /* ── 4. Re-render all active Chart.js instances ── */
+function refreshCharts() {
+  if (typeof S === 'undefined' || !S.data) return;
+  // Destroy all existing chart instances first
+  if (S.charts) {
+    Object.values(S.charts).forEach(c => {
+      if (c && typeof c.destroy === 'function') c.destroy();
+    });
+    S.charts = {};
+  }
+  // Re-render everything via the main pipeline (it already has all data args)
+  if (typeof renderAll === 'function') renderAll(S.data);
+}
+
+  /* ── 5. Apply a theme by name ('dark' | 'light') ── */
+  function applyTheme(theme, persist = true) {
+    ROOT.setAttribute('data-theme', theme);
+    if (persist) localStorage.setItem(LS_KEY, theme);
+    applyChartDefaults();
+  }
+
+  /* ── 6. Toggle between dark ↔ light ── */
+  function toggle() {
+    const next = ROOT.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+    applyTheme(next);
+
+    // Animate the button briefly
+    const btn = document.getElementById('themeToggle');
+    if (btn) {
+      btn.style.transform = 'scale(0.85) rotate(20deg)';
+      setTimeout(() => { btn.style.transform = ''; }, 200);
+    }
+
+    // Defer chart refresh one tick so CSS vars resolve first
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => refreshCharts());
+    });
+  }
+
+  /* ── 7. Boot sequence ── */
+  function init() {
+    // Restore saved theme (default: dark)
+    const saved = localStorage.getItem(LS_KEY) || 'dark';
+    applyTheme(saved, false); // don't re-write storage, just apply
+
+    // Wire toggle button
+    const btn = document.getElementById('themeToggle');
+    if (btn) {
+      btn.addEventListener('click', toggle);
+      btn.style.transition = 'transform .2s cubic-bezier(.34,1.56,.64,1)';
+    }
+
+    // Also wire any flatpickr instances to re-style on theme change
+    // (flatpickr reads its own CSS, just re-open/close is enough)
+  }
+
+  // Expose public API
+  return { init, toggle, palette, applyChartDefaults, refreshCharts, cssVar };
+})();
+
+/* ── Auto-initialise after DOM is ready ── */
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', ThemeManager.init);
+} else {
+  ThemeManager.init();
+}
+
+/* ══════════════════════════════════════════════════════════════
+   CHART.JS COLOUR HELPER
+   Call getChartThemeColors() inside any renderXxx() function
+   to get a fresh palette that respects the active theme.
+   ══════════════════════════════════════════════════════════════
+   Usage example inside renderTrend():
+
+     function renderTrend() {
+       const P = getChartThemeColors();
+       // use P.grid, P.tick, P.acc, P.t2, etc.
+       ...
+     }
+   ══════════════════════════════════════════════════════════════ */
+function getChartThemeColors() {
+  const p = ThemeManager.palette();
+  const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+  return {
+    // Axes
+    grid      : isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)',
+    gridLight : isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)',
+    tick      : p.t3,
+    tickLabel : p.t2,
+    // Text
+    text      : p.text,
+    t2        : p.t2,
+    t3        : p.t3,
+    // Brand
+    acc       : p.acc,
+    acc2      : p.acc2,
+    accDim    : p.accDim,
+    accGlow   : p.accGlow,
+    // Semantic
+    green     : p.green,
+    red       : p.red,
+    blue      : p.blue,
+    purple    : p.purple,
+    amber     : p.amber,
+    teal      : p.teal,
+    pink      : p.pink,
+    greenD    : p.greenD,
+    redD      : p.redD,
+    blueD     : p.blueD,
+    purpleD   : p.purpleD,
+    amberD    : p.amberD,
+    tealD     : p.tealD,
+    // Chart surface
+    bg        : p.bg,
+    bg1       : p.bg1,
+    bg2       : p.bg2,
+    border    : p.border,
+    border2   : p.border2,
+    // Shorthand tooltip config
+    tooltip   : {
+      backgroundColor : p.bg1,
+      titleColor      : p.text,
+      bodyColor       : p.t2,
+      borderColor     : p.border2,
+      borderWidth     : 1,
+    }
+  };
+}
+
+/* ══════════════════════════════════════════════════════════════
+   CHART.JS AXIS DEFAULTS HELPER
+   Drop-in replacement for the repeated axis config blocks.
+   ══════════════════════════════════════════════════════════════
+   Usage:
+     scales: {
+       x: { ...chartAxisDefaults('x'), ... },
+       y: { ...chartAxisDefaults('y'), ... }
+     }
+   ══════════════════════════════════════════════════════════════ */
+function chartAxisDefaults(axis = 'y', extraTicks = {}) {
+  const P = getChartThemeColors();
+  return {
+    grid  : { color: P.grid, drawBorder: false },
+    ticks : { color: P.tick, font: { family: '"Work Sans", sans-serif', size: 10 }, ...extraTicks },
+    border: { color: P.grid, dash: axis === 'y' ? [4,4] : [] },
+  };
+}
+
+/* ══════════════════════════════════════════════════════════════
+   CHART.JS TOOLTIP DEFAULTS HELPER
+   ══════════════════════════════════════════════════════════════ */
+function chartTooltipDefaults(extra = {}) {
+  const P = getChartThemeColors();
+  return {
+    backgroundColor : P.bg1,
+    titleColor      : P.text,
+    bodyColor       : P.t2,
+    borderColor     : P.border2,
+    borderWidth     : 1,
+    padding         : 10,
+    cornerRadius    : 10,
+    displayColors   : true,
+    boxPadding      : 4,
+    titleFont       : { family: '"DM Sans", sans-serif', weight: '700', size: 12 },
+    bodyFont        : { family: '"Work Sans", sans-serif', size: 10.5 },
+    ...extra,
+  };
+}
+
+</script>
